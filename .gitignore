@@ -1,10 +1,10 @@
 # Dependencies
 /vendor/
-/node_modules/
+node_modules/
 
 # Build output
 /bin/
-/dist/
+dist/
 /build/
 
 # Generated
