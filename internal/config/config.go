@@ -1,0 +1,80 @@
+// Package config handles application configuration loading and validation.
+//
+// Configuration sources (in priority order):
+//  1. Environment variables (primary for local and deployed)
+//  2. .env file (local development convenience, never committed)
+//
+// Secrets must never be hardcoded or committed to source control.
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+)
+
+// Config holds all application configuration.
+type Config struct {
+	// Server
+	ListenAddr string
+
+	// Database
+	DatabaseURL string
+
+	// Environment
+	Environment string // development, staging, production
+}
+
+// Load reads configuration from environment variables.
+// It validates required fields and returns an error for missing values.
+func Load() (*Config, error) {
+	cfg := &Config{
+		ListenAddr:  getEnv("LISTEN_ADDR", ":8080"),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
+		Environment: getEnv("ENVIRONMENT", "development"),
+	}
+
+	if cfg.DatabaseURL == "" {
+		return nil, fmt.Errorf("DATABASE_URL is required")
+	}
+
+	if err := cfg.validate(); err != nil {
+		return nil, err
+	}
+
+	return cfg, nil
+}
+
+// validate checks configuration values are sensible.
+func (c *Config) validate() error {
+	if c.ListenAddr == "" {
+		return fmt.Errorf("LISTEN_ADDR must not be empty")
+	}
+
+	validEnvs := map[string]bool{
+		"development": true,
+		"staging":     true,
+		"production":  true,
+	}
+	if !validEnvs[c.Environment] {
+		return fmt.Errorf("ENVIRONMENT must be one of: development, staging, production; got %q", c.Environment)
+	}
+
+	return nil
+}
+
+func getEnv(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func getEnvInt(key string, fallback int) int {
+	if v := os.Getenv(key); v != "" {
+		if i, err := strconv.Atoi(v); err == nil {
+			return i
+		}
+	}
+	return fallback
+}

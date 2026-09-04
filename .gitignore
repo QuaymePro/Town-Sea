@@ -1,0 +1,54 @@
+# Dependencies
+/vendor/
+/node_modules/
+
+# Build output
+/bin/
+/dist/
+/build/
+
+# Generated
+*.generated.go
+sqlc-generated/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+!.env.template
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.out
+coverage.html
+
+# Astro
+.astro/
+
+# Logs
+*.log
+
+# PostgreSQL data (local dev only - never commit)
+pgdata/
+
+# Temporary
+/tmp/
+*.tmp
