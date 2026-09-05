@@ -12,6 +12,7 @@ import (
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/health"
+	"github.com/townandsea/townandsea/internal/property"
 )
 
 // Server wraps the Echo instance and application state.
@@ -80,6 +81,21 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		admin := v1.Group("/admin")
 		admin.Use(auth.RequireRole("admin"))
 		admin.POST("/users", ah.AdminCreateUser)
+
+		// Stage-02: property aggregate
+		ph := property.NewHandler(q, cfg)
+
+		// Public reads (handler enforces draft/archived visibility)
+		v1.GET("/properties", ph.List)
+		v1.GET("/properties/mine", ph.Mine, auth.RequireAuth())
+		v1.GET("/properties/:id", ph.Get)
+
+		// Agent/admin writes (handler enforces ownership on update/delete)
+		propWrite := v1.Group("/properties")
+		propWrite.Use(auth.RequireRole("agent", "admin"))
+		propWrite.POST("", ph.Create)
+		propWrite.PUT("/:id", ph.Update)
+		propWrite.DELETE("/:id", ph.Delete)
 	}
 
 	return &Server{echo: e, cfg: cfg, db: sqlDB, q: q}, nil
