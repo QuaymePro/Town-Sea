@@ -359,7 +359,7 @@ func TestRBAC(t *testing.T) {
 
 	// Admin can create client and admin
 	for _, role := range []string{"client", "admin"} {
-		body := `{"email":"` + role + `2@example.com","password":"password123","name":"` + role + `","role":"` + role + `"}` 
+		body := `{"email":"` + role + `2@example.com","password":"password123","name":"` + role + `","role":"` + role + `"}`
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/users", bytes.NewBufferString(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: adminToken})
