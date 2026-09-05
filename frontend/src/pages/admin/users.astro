@@ -1,0 +1,103 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Admin — Create User — Town&Sea">
+  <main class="flex min-h-screen items-center justify-center bg-neutral-50 px-4 py-10">
+    <div class="w-full max-w-lg rounded-2xl bg-white p-8 shadow-sm ring-1 ring-neutral-200">
+      <h1 class="text-2xl font-semibold tracking-tight">Admin: Create user</h1>
+      <p class="mt-1 text-sm text-neutral-500">Requires <span class="font-medium">admin</span> role. Create users with any role (admin / agent / client).</p>
+
+      <div id="auth-status" class="mt-4 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600">Checking authentication…</div>
+
+      <form id="admin-form" class="mt-6 space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="name">Name</label>
+          <input id="name" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900" placeholder="Jordan Admin" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="email">Email</label>
+          <input id="email" type="email" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900" placeholder="jordan@example.com" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="password">Password</label>
+          <input id="password" type="password" required minlength="8" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900" placeholder="At least 8 characters" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="role">Role</label>
+          <select id="role" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900">
+            <option value="client">client</option>
+            <option value="agent">agent</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+        <p id="error" class="hidden rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+        <p id="success" class="hidden rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700"></p>
+        <button type="submit" class="w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Create user</button>
+      </form>
+
+      <p class="mt-6 text-center text-sm"><a href="/" class="text-neutral-500 hover:text-neutral-700">← Back to home</a></p>
+    </div>
+  </main>
+
+  <script>
+    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const statusEl = document.getElementById('auth-status')!;
+    const errorEl = document.getElementById('error')!;
+    const successEl = document.getElementById('success')!;
+
+    async function checkAuth() {
+      try {
+        const res = await fetch(`${apiBase}/api/v1/auth/me`, { credentials: 'include' });
+        if (!res.ok) {
+          statusEl.textContent = 'Not authenticated — please sign in as admin.';
+          statusEl.className = 'mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800';
+          return;
+        }
+        const data = await res.json();
+        const u = data.user;
+        statusEl.textContent = `Signed in as ${u.name} (${u.email}) — role: ${u.role}`;
+        if (u.role !== 'admin') {
+          statusEl.className = 'mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700';
+          statusEl.textContent += ' — admin role required for this page.';
+        } else {
+          statusEl.className = 'mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700';
+        }
+      } catch {
+        statusEl.textContent = 'Could not reach API.';
+      }
+    }
+    checkAuth();
+
+    document.getElementById('admin-form')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorEl.classList.add('hidden');
+      successEl.classList.add('hidden');
+      const payload = {
+        name: (document.getElementById('name') as HTMLInputElement).value.trim(),
+        email: (document.getElementById('email') as HTMLInputElement).value.trim(),
+        password: (document.getElementById('password') as HTMLInputElement).value,
+        role: (document.getElementById('role') as HTMLSelectElement).value,
+      };
+      try {
+        const res = await fetch(`${apiBase}/api/v1/admin/users`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorEl.textContent = body.error || `Failed (${res.status})`;
+          errorEl.classList.remove('hidden');
+          return;
+        }
+        successEl.textContent = `Created ${body.email} as ${body.role} (id ${body.id})`;
+        successEl.classList.remove('hidden');
+      } catch (err: any) {
+        errorEl.textContent = err.message || 'Network error';
+        errorEl.classList.remove('hidden');
+      }
+    });
+  </script>
+</Layout>
