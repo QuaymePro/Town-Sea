@@ -6,10 +6,47 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"time"
 
 	uuid "github.com/google/uuid"
 )
+
+// Stage-02: placeholder rates for read-time display conversion. No live API.
+type ExchangeRate struct {
+	BaseCurrency   string    `json:"base_currency"`
+	TargetCurrency string    `json:"target_currency"`
+	Rate           string    `json:"rate"`
+	AsOf           time.Time `json:"as_of"`
+}
+
+// Stage-02: property aggregate; structured columns for core fields, features JSONB for variable attributes.
+type Property struct {
+	ID            uuid.UUID       `json:"id"`
+	AgentID       uuid.UUID       `json:"agent_id"`
+	Title         string          `json:"title"`
+	Description   string          `json:"description"`
+	ListingType   string          `json:"listing_type"`
+	Status        string          `json:"status"`
+	PropertyType  string          `json:"property_type"`
+	PriceAmount   string          `json:"price_amount"`
+	PriceCurrency string          `json:"price_currency"`
+	Bedrooms      sql.NullInt32   `json:"bedrooms"`
+	Bathrooms     sql.NullInt32   `json:"bathrooms"`
+	AreaValue     sql.NullString  `json:"area_value"`
+	AreaUnit      sql.NullString  `json:"area_unit"`
+	AddressLine   string          `json:"address_line"`
+	City          string          `json:"city"`
+	Region        string          `json:"region"`
+	Country       string          `json:"country"`
+	PostalCode    string          `json:"postal_code"`
+	Latitude      sql.NullFloat64 `json:"latitude"`
+	Longitude     sql.NullFloat64 `json:"longitude"`
+	// Extensible type-varying attributes only (pool, floor, year_built, amenities). Never price/currency/listing_type/status.
+	Features  json.RawMessage `json:"features"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+}
 
 // Tracks applied schema versions for audit and reproducibility.
 type SchemaVersion struct {
