@@ -7,6 +7,8 @@ package db
 import (
 	"database/sql"
 	"time"
+
+	uuid "github.com/google/uuid"
 )
 
 // Tracks applied schema versions for audit and reproducibility.
@@ -15,4 +17,24 @@ type SchemaVersion struct {
 	Version     string         `json:"version"`
 	AppliedAt   time.Time      `json:"applied_at"`
 	Description sql.NullString `json:"description"`
+}
+
+// Stage-01: server-side sessions; token_hash is SHA-256 hex of 32-byte opaque token.
+type Session struct {
+	TokenHash string    `json:"token_hash"`
+	UserID    uuid.UUID `json:"user_id"`
+	ExpiresAt time.Time `json:"expires_at"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Stage-01: application users with single-role RBAC (admin/agent/client).
+type User struct {
+	ID    uuid.UUID `json:"id"`
+	Email string    `json:"email"`
+	// argon2id hash string, never exposed via API.
+	PasswordHash string    `json:"password_hash"`
+	Role         string    `json:"role"`
+	Name         string    `json:"name"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
