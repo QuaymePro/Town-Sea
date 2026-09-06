@@ -1,0 +1,72 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Contact us — Town&Sea">
+  <main class="flex min-h-screen items-center justify-center bg-neutral-50 px-4 py-10">
+    <div class="w-full max-w-md rounded-2xl bg-white p-8 shadow-sm ring-1 ring-neutral-200">
+      <h1 class="text-2xl font-semibold tracking-tight">Contact us</h1>
+      <p class="mt-1 text-sm text-neutral-500">General enquiry — no account needed. We'll keep your details on file as a lead.</p>
+
+      <form id="contact-form" class="mt-6 space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="name">Name *</label>
+          <input id="name" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Your name" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="email">Email *</label>
+          <input id="email" type="email" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="you@example.com" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="phone">Phone (optional)</label>
+          <input id="phone" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="+377 …" />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="message">Message *</label>
+          <textarea id="message" rows="4" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="How can we help?"></textarea>
+        </div>
+        <p id="error" class="hidden rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+        <p id="success" class="hidden rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700"></p>
+        <button type="submit" class="w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Send message</button>
+      </form>
+      <p class="mt-6 text-center text-sm"><a href="/" class="text-neutral-500 hover:text-neutral-700">← Back to home</a></p>
+    </div>
+  </main>
+
+  <script>
+    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const errorEl = document.getElementById('error')!;
+    const successEl = document.getElementById('success')!;
+
+    document.getElementById('contact-form')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorEl.classList.add('hidden');
+      successEl.classList.add('hidden');
+      const payload = {
+        name: (document.getElementById('name') as HTMLInputElement).value.trim(),
+        email: (document.getElementById('email') as HTMLInputElement).value.trim(),
+        phone: (document.getElementById('phone') as HTMLInputElement).value.trim() || undefined,
+        message: (document.getElementById('message') as HTMLTextAreaElement).value.trim(),
+      };
+      try {
+        const res = await fetch(`${apiBase}/api/v1/contact`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorEl.textContent = body.error || `Failed (${res.status})`;
+          errorEl.classList.remove('hidden');
+          return;
+        }
+        successEl.textContent = 'Message received — thank you.';
+        successEl.classList.remove('hidden');
+        (document.getElementById('contact-form') as HTMLFormElement).reset();
+      } catch (err: any) {
+        errorEl.textContent = err.message || 'Network error';
+        errorEl.classList.remove('hidden');
+      }
+    });
+  </script>
+</Layout>
