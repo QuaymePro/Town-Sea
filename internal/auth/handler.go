@@ -136,7 +136,7 @@ func (h *Handler) Register(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusCreated, toUserResponse(user))
 	}
-	SetSessionCookie(c, token, h.cfg.Environment != "development")
+	SetSessionCookie(c, token, CookieSecureForEnv(h.cfg.Environment))
 
 	return c.JSON(http.StatusCreated, toUserResponse(user))
 }
@@ -179,7 +179,7 @@ func (h *Handler) Login(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to create session"})
 	}
-	SetSessionCookie(c, token, h.cfg.Environment != "development")
+	SetSessionCookie(c, token, CookieSecureForEnv(h.cfg.Environment))
 
 	return c.JSON(http.StatusOK, toUserResponse(user))
 }
@@ -191,7 +191,7 @@ func (h *Handler) Logout(c echo.Context) error {
 		tokenHash := HashToken(cookie.Value)
 		_ = h.q.DeleteSession(c.Request().Context(), tokenHash)
 	}
-	ClearSessionCookie(c, h.cfg.Environment != "development")
+	ClearSessionCookie(c, CookieSecureForEnv(h.cfg.Environment))
 	return c.JSON(http.StatusOK, map[string]string{"message": "logged out"})
 }
 

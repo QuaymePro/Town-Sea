@@ -36,7 +36,7 @@ func SessionMiddleware(q *db.Queries, cfg *config.Config) echo.MiddlewareFunc {
 			row, err := q.GetSessionByTokenHash(c.Request().Context(), tokenHash)
 			if err != nil {
 				if err == sql.ErrNoRows {
-					ClearSessionCookie(c, cfg.Environment != "development")
+					ClearSessionCookie(c, CookieSecureForEnv(cfg.Environment))
 					return next(c)
 				}
 				return next(c)
@@ -44,7 +44,7 @@ func SessionMiddleware(q *db.Queries, cfg *config.Config) echo.MiddlewareFunc {
 			// Check expiry
 			if time.Now().After(row.ExpiresAt) {
 				_ = q.DeleteSession(c.Request().Context(), tokenHash)
-				ClearSessionCookie(c, cfg.Environment != "development")
+				ClearSessionCookie(c, CookieSecureForEnv(cfg.Environment))
 				return next(c)
 			}
 			// Sliding window: extend expiry on successful resolution
@@ -54,7 +54,7 @@ func SessionMiddleware(q *db.Queries, cfg *config.Config) echo.MiddlewareFunc {
 				ExpiresAt: newExpiry,
 			})
 			// Refresh cookie
-			SetSessionCookie(c, cookie.Value, cfg.Environment != "development")
+			SetSessionCookie(c, cookie.Value, CookieSecureForEnv(cfg.Environment))
 
 			u := AuthUser{
 				ID:    row.UserIDFk.String(),
