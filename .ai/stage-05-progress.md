@@ -8,8 +8,8 @@
 | B | sqlc search queries | DONE | 8235d96 | ✅ PASS | 4 static variants; column-order matching rule found+fixed; reproducible |
 | C | Search endpoint | DONE | b7b40e5 | ✅ PASS | new route, validation matrix tested, distance-fallback documented |
 | D | Currency-aware results | DONE | b7b40e5 | ✅ PASS | shared toResp path; EUR conversion asserted |
-| E | Frontend search UI | DONE | — | ✅ PASS | filter panel + Monaco shortcut + sort + count; build 10 pages, check/lint clean |
-| F | Verification surface | DONE | — | ✅ PASS | count + km distances shown; backend matrix green; GIST proven via EXPLAIN |
+| E | Frontend search UI | DONE | 1ebe9ca | ✅ PASS | filter panel + Monaco shortcut + sort + count; build 10 pages, check/lint clean |
+| F | Verification surface | DONE | 1ebe9ca | ✅ PASS | count + km distances shown; backend matrix green; GIST proven via EXPLAIN |
 
 ## Commits
 
