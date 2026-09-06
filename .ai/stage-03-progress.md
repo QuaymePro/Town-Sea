@@ -9,8 +9,8 @@
 | C | Public submission | DONE | a71a6c5 | ✅ PASS | published 201, draft/unknown 404, validation 400s |
 | D | Agent/admin lead access | DONE | a71a6c5 | ✅ PASS | scoping, cross-agent 403, reassign rules, client/unauth denied |
 | E | Inquiries in context | DONE | a71a6c5 | ✅ PASS | embedded list + GET /inquiries/:id, visibility-tested |
-| F | Frontend lead/inquiry UI | DONE | — | ✅ PASS | inquiry form on detail, /contact, /leads, /leads/detail; build 10 pages, check/lint clean |
-| G | Dedup/assignment surface | DONE | — | ✅ PASS | detail lists linked inquiries w/ property titles + General-contact label |
+| F | Frontend lead/inquiry UI | DONE | c076d08 | ✅ PASS | inquiry form on detail, /contact, /leads, /leads/detail; build 10 pages, check/lint clean |
+| G | Dedup/assignment surface | DONE | c076d08 | ✅ PASS | detail lists linked inquiries w/ property titles + General-contact label |
 
 ## Commits
 
@@ -18,6 +18,8 @@
 |------|---------|-------------|
 | 646943a | A-B | leads and inquiries schema + sqlc queries — migration round-trip verified, generate reproducible |
 | a71a6c5 | C-E | lead/inquiry handlers, dedup+assignment, agent/admin access — integration tests PASS |
+| 9d21ed1 | A-E follow-up | nullable inquiry property_id — general contact preserves message as NULL-property inquiry |
+| c076d08 | F-G | inquiry form, contact page, leads list/detail — astro build 10 pages, check/lint clean |
 
 ## Recheck (Section 1, real evidence)
 
