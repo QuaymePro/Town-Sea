@@ -1,0 +1,90 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Properties — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-10">
+    <div class="mx-auto max-w-4xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h1 class="text-3xl font-semibold tracking-tight">Published properties</h1>
+          <p class="mt-1 text-sm text-neutral-500">Public list — no sign-in required. Prices convert at read time via seeded exchange rates.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="currency" class="text-sm text-neutral-600">Currency</label>
+          <select id="currency" class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
+            <option value="">Canonical</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+            <option value="GBP">GBP</option>
+            <option value="NGN">NGN</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-4 flex gap-3 text-sm">
+        <a href="/" class="text-neutral-500 hover:text-neutral-700">← Home</a>
+        <a href="/properties/new" class="font-medium text-neutral-900 underline">List a property (agent)</a>
+      </div>
+
+      <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div id="list" class="mt-6 grid gap-4 md:grid-cols-2"></div>
+      <p id="empty" class="hidden mt-6 text-sm text-neutral-500">No published properties yet.</p>
+    </div>
+  </main>
+
+  <script>
+    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const listEl = document.getElementById('list')!;
+    const emptyEl = document.getElementById('empty')!;
+    const errorEl = document.getElementById('error')!;
+    const currencyEl = document.getElementById('currency') as HTMLSelectElement;
+
+    function money(amount: number, currency: string) {
+      try {
+        return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
+      } catch {
+        return `${amount} ${currency}`;
+      }
+    }
+
+    async function load() {
+      errorEl.classList.add('hidden');
+      listEl.innerHTML = '';
+      const cur = currencyEl.value ? `?currency=${encodeURIComponent(currencyEl.value)}` : '';
+      try {
+        const res = await fetch(`${apiBase}/api/v1/properties${cur}`);
+        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        const data = await res.json();
+        const props = data.properties || [];
+        if (props.length === 0) emptyEl.classList.remove('hidden');
+        else emptyEl.classList.add('hidden');
+        for (const p of props) {
+          const card = document.createElement('a');
+          card.href = `/properties/detail?id=${p.id}`;
+          card.className = 'block rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400';
+          const dp = p.display_price;
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <h2 class="text-lg font-semibold">${escapeHtml(p.title)}</h2>
+              <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.listing_type)} · ${escapeHtml(p.property_type)}</span>
+            </div>
+            <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.city)}, ${escapeHtml(p.country)}</p>
+            <p class="mt-3 text-xl font-semibold" data-price>${money(dp.amount, dp.currency)}</p>
+            <p class="text-xs text-neutral-400">Canonical: ${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)}</p>`;
+          listEl.appendChild(card);
+        }
+      } catch (err: any) {
+        errorEl.textContent = err.message || 'Could not load properties.';
+        errorEl.classList.remove('hidden');
+      }
+    }
+
+    function escapeHtml(s: any) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    }
+
+    currencyEl.addEventListener('change', load);
+    load();
+  </script>
+</Layout>

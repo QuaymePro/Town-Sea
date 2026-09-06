@@ -1,0 +1,82 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Property — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-10">
+    <div class="mx-auto max-w-2xl">
+      <a href="/properties" class="text-sm text-neutral-500 hover:text-neutral-700">← All properties</a>
+      <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div id="detail" class="hidden mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200"></div>
+    </div>
+  </main>
+
+  <script>
+    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const id = new URLSearchParams(location.search).get('id') || '';
+    const errorEl = document.getElementById('error')!;
+    const detailEl = document.getElementById('detail')!;
+    let currency = '';
+
+    function money(amount: number, cur: string) {
+      try {
+        return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(amount);
+      } catch {
+        return `${amount} ${cur}`;
+      }
+    }
+    function escapeHtml(s: any) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    }
+
+    async function load() {
+      if (!id) {
+        errorEl.textContent = 'Missing property id.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      try {
+        const q = currency ? `?currency=${encodeURIComponent(currency)}` : '';
+        const res = await fetch(`${apiBase}/api/v1/properties/${id}${q}`, { credentials: 'include' });
+        if (res.status === 404) throw new Error('Property not found.');
+        if (res.status === 401) throw new Error('This listing is not public — please sign in as its agent.');
+        if (res.status === 403) throw new Error('You do not have access to this listing.');
+        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        const p = await res.json();
+        const dp = p.display_price;
+        const feats = p.features && Object.keys(p.features).length ? JSON.stringify(p.features, null, 2) : '{}';
+        detailEl.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <h1 class="text-2xl font-semibold tracking-tight">${escapeHtml(p.title)}</h1>
+            <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.status)} · ${escapeHtml(p.listing_type)}</span>
+          </div>
+          <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.property_type)} — ${escapeHtml(p.address_line)}, ${escapeHtml(p.city)}, ${escapeHtml(p.country)}</p>
+          <div class="mt-4 flex items-end gap-3">
+            <p class="text-3xl font-semibold">${money(dp.amount, dp.currency)}</p>
+            <select id="cur-sel" class="rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm">
+              <option value="">Canonical (${escapeHtml(p.price_currency)})</option>
+              ${['USD', 'EUR', 'GBP', 'NGN'].filter((c) => c !== p.price_currency).map((c) => `<option value="${c}"${currency === c ? ' selected' : ''}>${c}</option>`).join('')}
+            </select>
+          </div>
+          <p class="text-xs text-neutral-400">Canonical: ${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)} · converted at read time, never stored.</p>
+          ${p.description ? `<p class="mt-4 text-sm text-neutral-700">${escapeHtml(p.description)}</p>` : ''}
+          <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
+            ${p.bedrooms != null ? `<div><dt class="text-neutral-400">Bedrooms</dt><dd>${p.bedrooms}</dd></div>` : ''}
+            ${p.bathrooms != null ? `<div><dt class="text-neutral-400">Bathrooms</dt><dd>${p.bathrooms}</dd></div>` : ''}
+            ${p.area_value ? `<div><dt class="text-neutral-400">Area</dt><dd>${escapeHtml(p.area_value)} ${escapeHtml(p.area_unit || '')}</dd></div>` : ''}
+            ${p.latitude != null ? `<div><dt class="text-neutral-400">Location</dt><dd>${p.latitude}, ${p.longitude}</dd></div>` : ''}
+          </dl>
+          <pre class="mt-4 overflow-auto rounded-lg bg-neutral-100 p-3 text-xs text-neutral-600">${escapeHtml(feats)}</pre>`;
+        detailEl.classList.remove('hidden');
+        document.getElementById('cur-sel')!.addEventListener('change', (e) => {
+          currency = (e.target as HTMLSelectElement).value;
+          load();
+        });
+      } catch (err: any) {
+        errorEl.textContent = err.message || 'Could not load property.';
+        errorEl.classList.remove('hidden');
+      }
+    }
+    load();
+  </script>
+</Layout>

@@ -1,0 +1,173 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="List a property — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-10">
+    <div class="mx-auto max-w-xl rounded-2xl bg-white p-8 shadow-sm ring-1 ring-neutral-200">
+      <h1 class="text-2xl font-semibold tracking-tight">List a property</h1>
+      <p class="mt-1 text-sm text-neutral-500">Requires an <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account. Ownership is set from your session.</p>
+      <div id="auth-status" class="mt-4 rounded-lg bg-neutral-100 px-3 py-2 text-sm text-neutral-600">Checking authentication…</div>
+
+      <form id="prop-form" class="mt-6 space-y-4">
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="title">Title *</label>
+          <input id="title" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Seaside villa with pool" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="listing_type">Listing type *</label>
+            <select id="listing_type" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+              <option value="sale">sale</option>
+              <option value="rent">rent</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="property_type">Property type *</label>
+            <select id="property_type" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+              <option value="apartment">apartment</option>
+              <option value="house">house</option>
+              <option value="villa">villa</option>
+              <option value="penthouse">penthouse</option>
+              <option value="land">land</option>
+              <option value="commercial">commercial</option>
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="price_amount">Price *</label>
+            <input id="price_amount" type="number" min="0.01" step="0.01" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="2500000" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="price_currency">Currency *</label>
+            <select id="price_currency" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+              <option value="USD">USD</option>
+              <option value="EUR">EUR</option>
+              <option value="GBP">GBP</option>
+              <option value="NGN">NGN</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="status">Status</label>
+          <select id="status" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+            <option value="draft">draft</option>
+            <option value="published">published</option>
+            <option value="archived">archived</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700" for="description">Description</label>
+          <textarea id="description" rows="3" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Bright apartment near the port…"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="bedrooms">Bedrooms</label>
+            <input id="bedrooms" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="bathrooms">Bathrooms</label>
+            <input id="bathrooms" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="address_line">Address *</label>
+            <input id="address_line" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="1 Avenue d'Ostende" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="city">City *</label>
+            <input id="city" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Monaco" />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700" for="country">Country *</label>
+            <input id="country" required class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Monaco" />
+          </div>
+        </div>
+        <p id="error" class="hidden rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+        <p id="success" class="hidden rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700"></p>
+        <button type="submit" class="w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Create property</button>
+      </form>
+      <p class="mt-6 text-center text-sm"><a href="/properties" class="text-neutral-500 hover:text-neutral-700">← Back to properties</a></p>
+    </div>
+  </main>
+
+  <script>
+    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const statusEl = document.getElementById('auth-status')!;
+    const errorEl = document.getElementById('error')!;
+    const successEl = document.getElementById('success')!;
+
+    async function checkAuth() {
+      try {
+        const res = await fetch(`${apiBase}/api/v1/auth/me`, { credentials: 'include' });
+        if (!res.ok) {
+          statusEl.textContent = 'Not signed in — please sign in as an agent or admin.';
+          statusEl.className = 'mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800';
+          return;
+        }
+        const data = await res.json();
+        statusEl.textContent = `Signed in as ${data.user.name} — role: ${data.user.role}`;
+        statusEl.className = data.user.role === 'agent' || data.user.role === 'admin'
+          ? 'mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700'
+          : 'mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700';
+        if (data.user.role !== 'agent' && data.user.role !== 'admin') {
+          statusEl.textContent += ' — agent or admin role required to create.';
+        }
+      } catch {
+        statusEl.textContent = 'Could not reach API.';
+      }
+    }
+    checkAuth();
+
+    function numOrUndef(id: string): number | undefined {
+      const v = (document.getElementById(id) as HTMLInputElement).value;
+      if (v === '') return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    }
+
+    document.getElementById('prop-form')!.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorEl.classList.add('hidden');
+      successEl.classList.add('hidden');
+      const payload: Record<string, unknown> = {
+        title: (document.getElementById('title') as HTMLInputElement).value.trim(),
+        listing_type: (document.getElementById('listing_type') as HTMLSelectElement).value,
+        property_type: (document.getElementById('property_type') as HTMLSelectElement).value,
+        price_amount: Number((document.getElementById('price_amount') as HTMLInputElement).value),
+        price_currency: (document.getElementById('price_currency') as HTMLSelectElement).value,
+        status: (document.getElementById('status') as HTMLSelectElement).value,
+        description: (document.getElementById('description') as HTMLTextAreaElement).value.trim(),
+        address_line: (document.getElementById('address_line') as HTMLInputElement).value.trim(),
+        city: (document.getElementById('city') as HTMLInputElement).value.trim(),
+        country: (document.getElementById('country') as HTMLInputElement).value.trim(),
+      };
+      const bedrooms = numOrUndef('bedrooms');
+      const bathrooms = numOrUndef('bathrooms');
+      if (bedrooms !== undefined) payload.bedrooms = Math.floor(bedrooms);
+      if (bathrooms !== undefined) payload.bathrooms = Math.floor(bathrooms);
+      try {
+        const res = await fetch(`${apiBase}/api/v1/properties`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          errorEl.textContent = body.error || `Failed (${res.status})`;
+          errorEl.classList.remove('hidden');
+          return;
+        }
+        successEl.textContent = `Created “${body.title}” (${body.status}). Redirecting…`;
+        successEl.classList.remove('hidden');
+        setTimeout(() => (location.href = `/properties/detail?id=${body.id}`), 1200);
+      } catch (err: any) {
+        errorEl.textContent = err.message || 'Network error';
+        errorEl.classList.remove('hidden');
+      }
+    });
+  </script>
+</Layout>
