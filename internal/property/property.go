@@ -53,30 +53,32 @@ type displayPrice struct {
 }
 
 type propertyResponse struct {
-	ID            string          `json:"id"`
-	AgentID       string          `json:"agent_id"`
-	Title         string          `json:"title"`
-	Description   string          `json:"description"`
-	ListingType   string          `json:"listing_type"`
-	Status        string          `json:"status"`
-	PropertyType  string          `json:"property_type"`
-	PriceAmount   string          `json:"price_amount"`
-	PriceCurrency string          `json:"price_currency"`
-	DisplayPrice  displayPrice    `json:"display_price"`
-	Bedrooms      *int32          `json:"bedrooms,omitempty"`
-	Bathrooms     *int32          `json:"bathrooms,omitempty"`
-	AreaValue     *string         `json:"area_value,omitempty"`
-	AreaUnit      *string         `json:"area_unit,omitempty"`
-	AddressLine   string          `json:"address_line"`
-	City          string          `json:"city"`
-	Region        string          `json:"region"`
-	Country       string          `json:"country"`
-	PostalCode    string          `json:"postal_code"`
-	Latitude      *float64        `json:"latitude,omitempty"`
-	Longitude     *float64        `json:"longitude,omitempty"`
-	Features      json.RawMessage `json:"features"`
-	CreatedAt     string          `json:"created_at"`
-	UpdatedAt     string          `json:"updated_at"`
+	ID            string       `json:"id"`
+	AgentID       string       `json:"agent_id"`
+	Title         string       `json:"title"`
+	Description   string       `json:"description"`
+	ListingType   string       `json:"listing_type"`
+	Status        string       `json:"status"`
+	PropertyType  string       `json:"property_type"`
+	PriceAmount   string       `json:"price_amount"`
+	PriceCurrency string       `json:"price_currency"`
+	DisplayPrice  displayPrice `json:"display_price"`
+	Bedrooms      *int32       `json:"bedrooms,omitempty"`
+	Bathrooms     *int32       `json:"bathrooms,omitempty"`
+	AreaValue     *string      `json:"area_value,omitempty"`
+	AreaUnit      *string      `json:"area_unit,omitempty"`
+	AddressLine   string       `json:"address_line"`
+	City          string       `json:"city"`
+	Region        string       `json:"region"`
+	Country       string       `json:"country"`
+	PostalCode    string       `json:"postal_code"`
+	Latitude      *float64     `json:"latitude,omitempty"`
+	Longitude     *float64     `json:"longitude,omitempty"`
+	// Stage-05: set only by radius search, in meters.
+	DistanceMeters *float64        `json:"distance_meters,omitempty"`
+	Features       json.RawMessage `json:"features"`
+	CreatedAt      string          `json:"created_at"`
+	UpdatedAt      string          `json:"updated_at"`
 }
 
 // validateCreate checks required fields and enum values.

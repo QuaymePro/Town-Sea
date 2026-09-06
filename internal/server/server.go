@@ -105,6 +105,7 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 
 		// Public reads (handler enforces draft/archived visibility)
 		v1.GET("/properties", ph.List)
+		v1.GET("/properties/search", ph.Search)
 		v1.GET("/properties/mine", ph.Mine, auth.RequireAuth())
 		v1.GET("/properties/:id", ph.Get)
 

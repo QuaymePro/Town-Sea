@@ -59,6 +59,7 @@ func newEcho(t *testing.T, q *db.Queries, cfg *config.Config) *echo.Echo {
 	api.POST("/auth/register", ah.Register)
 	api.POST("/auth/login", ah.Login)
 	api.GET("/properties", ph.List)
+	api.GET("/properties/search", ph.Search)
 	api.GET("/properties/mine", ph.Mine, auth.RequireAuth())
 	api.GET("/properties/:id", ph.Get)
 	w := api.Group("/properties")
