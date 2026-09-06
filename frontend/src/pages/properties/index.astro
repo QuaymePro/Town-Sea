@@ -171,6 +171,7 @@ import Layout from '../../layouts/Layout.astro';
           card.className = 'block rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400';
           const dp = p.display_price;
           card.innerHTML = `
+            ${p.cover_thumbnail_url ? `<img src="${escapeHtml(p.cover_thumbnail_url)}" alt="" class="mb-3 h-40 w-full rounded-xl object-cover" loading="lazy" />` : ''}
             <div class="flex items-start justify-between gap-2">
               <h2 class="text-lg font-semibold">${escapeHtml(p.title)}</h2>
               <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.listing_type)} · ${escapeHtml(p.property_type)}</span>
