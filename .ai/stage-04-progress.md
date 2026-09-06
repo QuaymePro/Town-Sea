@@ -4,15 +4,18 @@
 
 | Section | Name | Status | Commit | Verified | Notes |
 |---------|------|--------|--------|----------|-------|
-| A | Rate limiting middleware | IN PROGRESS | — | — | implemented; tests written; verification pending |
-| B | Cookie safety startup check | IN PROGRESS | — | — | implemented; tests written; verification pending |
-| C | Notification outbox | IN PROGRESS | — | — | migration+hook written; tests written; verification pending |
-| D | Documentation note | DONE | — | ✅ PASS | appended to 03-leads-and-inquiries.md |
+| A | Rate limiting middleware | DONE | 2be3543 | ✅ PASS | live bursts exact on all 4 routes; per-IP isolation; shape verified |
+| B | Cookie safety startup check | DONE | c100eb2 | ✅ PASS | gate unit-tested; prod binary starts w/ Secure cookie; dev unaffected |
+| C | Notification outbox | DONE | ec2ca86 | ✅ PASS | 000007 round-trip; 20 live rows pending/new_inquiry; no reader |
+| D | Documentation note | DONE | ec2ca86 | ✅ PASS | appended to 03-leads-and-inquiries.md |
 
 ## Commits
 
 | Hash | Section | Description |
 |------|---------|-------------|
+| 2be3543 | A | in-memory per-IP rate limiting on login/register/inquiries/contact + lib/pq driver fix |
+| c100eb2 | B | cookie safety predicate + fail-fast production startup gate |
+| ec2ca86 | C-D | notification outbox (pending-only) + contact-message storage note |
 
 ## Recheck (Section 1)
 
