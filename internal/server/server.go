@@ -12,6 +12,7 @@ import (
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/health"
+	"github.com/townandsea/townandsea/internal/lead"
 	"github.com/townandsea/townandsea/internal/property"
 )
 
@@ -96,6 +97,25 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		propWrite.POST("", ph.Create)
 		propWrite.PUT("/:id", ph.Update)
 		propWrite.DELETE("/:id", ph.Delete)
+
+		// Stage-03: leads & inquiries
+		lh := lead.NewHandler(q, cfg)
+
+		// Public write-only submission (no auth; never readable back publicly)
+		v1.POST("/inquiries", lh.CreateInquiry)
+		v1.POST("/contact", lh.CreateContact)
+
+		// Agent/admin lead management (handler enforces assignment visibility;
+		// client role is rejected by RequireRole, unauthenticated by handlers)
+		leadRW := v1.Group("/leads")
+		leadRW.Use(auth.RequireRole("agent", "admin"))
+		leadRW.GET("", lh.List)
+		leadRW.GET("/:id", lh.Get)
+		leadRW.PATCH("/:id", lh.Patch)
+
+		inqRW := v1.Group("/inquiries")
+		inqRW.Use(auth.RequireRole("agent", "admin"))
+		inqRW.GET("/:id", lh.GetInquiry)
 	}
 
 	return &Server{echo: e, cfg: cfg, db: sqlDB, q: q}, nil
