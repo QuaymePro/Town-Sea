@@ -161,7 +161,9 @@ func (h *Handler) Get(c echo.Context) error {
 			return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
 		}
 	}
-	return c.JSON(http.StatusOK, h.toResp(c, p))
+	resp := h.toResp(c, p)
+	resp = h.attachCovers(c.Request().Context(), []propertyResponse{resp})[0]
+	return c.JSON(http.StatusOK, resp)
 }
 
 // List GET /api/v1/properties — published only, no auth required.
@@ -190,6 +192,7 @@ func (h *Handler) List(c echo.Context) error {
 	for _, p := range rows {
 		out = append(out, h.toResp(c, p))
 	}
+	out = h.attachCovers(c.Request().Context(), out)
 	return c.JSON(http.StatusOK, map[string]interface{}{"properties": out, "limit": limit, "offset": offset})
 }
 
@@ -214,6 +217,7 @@ func (h *Handler) Mine(c echo.Context) error {
 	for _, p := range rows {
 		out = append(out, h.toResp(c, p))
 	}
+	out = h.attachCovers(c.Request().Context(), out)
 	return c.JSON(http.StatusOK, map[string]interface{}{"properties": out})
 }
 

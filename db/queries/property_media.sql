@@ -38,3 +38,9 @@ WHERE property_id = $1;
 -- name: DeleteMedia :exec
 DELETE FROM property_media
 WHERE id = $1;
+
+-- name: ListCoversForProperties :many
+SELECT DISTINCT ON (property_id) property_id, thumbnail_key
+FROM property_media
+WHERE property_id = ANY($1::uuid[])
+ORDER BY property_id, position ASC, created_at ASC;

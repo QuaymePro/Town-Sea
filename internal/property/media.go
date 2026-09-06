@@ -9,6 +9,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
+	"log"
 	"net/http"
 
 	"github.com/disintegration/imaging"
@@ -170,15 +171,14 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to store photo"})
 	}
 	if _, err := h.storage.Put(ctx, thumbKey, &thumbBuf, "image/jpeg"); err != nil {
-		_ = h.storage.Delete(ctx, origKey) // compensate: no orphaned original
+		h.compensate(ctx, origKey) // no orphaned original
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to store thumbnail"})
 	}
 
 	var pos int32
 	maxPos, err := h.q.MaxMediaPosition(ctx, propID)
 	if err != nil {
-		_ = h.storage.Delete(ctx, origKey)
-		_ = h.storage.Delete(ctx, thumbKey)
+		h.compensate(ctx, origKey, thumbKey)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
 	pos = int32(maxPos) + 1
@@ -188,11 +188,20 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 		StorageKey: origKey, ThumbnailKey: thumbKey, Position: pos,
 	})
 	if err != nil {
-		_ = h.storage.Delete(ctx, origKey)
-		_ = h.storage.Delete(ctx, thumbKey)
+		h.compensate(ctx, origKey, thumbKey)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record photo"})
 	}
 	return c.JSON(http.StatusCreated, toMediaResponse(m, h.storage.URL))
+}
+
+// compensate best-effort deletes keys after a failed upload step, logging
+// failures for operators instead of failing silently.
+func (h *Handler) compensate(ctx context.Context, keys ...string) {
+	for _, k := range keys {
+		if err := h.storage.Delete(ctx, k); err != nil {
+			log.Printf("media: compensate delete %s: %v", k, err)
+		}
+	}
 }
 
 // ownedProperty fetches the property and enforces owner/admin. It responds
@@ -366,6 +375,39 @@ func (h *Handler) DeleteMedia(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete photo"})
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "photo deleted"})
+}
+
+// attachCovers fills CoverThumbnailURL for a response list in one batch query.
+// Best-effort: on error the list is returned without covers (covers enhance,
+// never gate, the response).
+func (h *Handler) attachCovers(ctx context.Context, out []propertyResponse) []propertyResponse {
+	if len(out) == 0 {
+		return out
+	}
+	ids := make([]uuid.UUID, 0, len(out))
+	for _, p := range out {
+		if id, err := uuid.Parse(p.ID); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return out
+	}
+	rows, err := h.q.ListCoversForProperties(ctx, ids)
+	if err != nil {
+		return out
+	}
+	byProp := make(map[string]string, len(rows))
+	for _, r := range rows {
+		byProp[r.PropertyID.String()] = h.storage.URL(r.ThumbnailKey)
+	}
+	for i := range out {
+		if u, ok := byProp[out[i].ID]; ok {
+			u := u
+			out[i].CoverThumbnailURL = &u
+		}
+	}
+	return out
 }
 
 // deletePropertyMedia removes every storage object for a property. Called by

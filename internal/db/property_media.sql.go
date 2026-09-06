@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 const countMediaForProperty = `-- name: CountMediaForProperty :one
@@ -92,6 +93,41 @@ func (q *Queries) GetMediaByID(ctx context.Context, id uuid.UUID) (PropertyMediu
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const listCoversForProperties = `-- name: ListCoversForProperties :many
+SELECT DISTINCT ON (property_id) property_id, thumbnail_key
+FROM property_media
+WHERE property_id = ANY($1::uuid[])
+ORDER BY property_id, position ASC, created_at ASC
+`
+
+type ListCoversForPropertiesRow struct {
+	PropertyID   uuid.UUID `json:"property_id"`
+	ThumbnailKey string    `json:"thumbnail_key"`
+}
+
+func (q *Queries) ListCoversForProperties(ctx context.Context, dollar_1 []uuid.UUID) ([]ListCoversForPropertiesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCoversForProperties, pq.Array(dollar_1))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCoversForPropertiesRow{}
+	for rows.Next() {
+		var i ListCoversForPropertiesRow
+		if err := rows.Scan(&i.PropertyID, &i.ThumbnailKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMediaForProperty = `-- name: ListMediaForProperty :many

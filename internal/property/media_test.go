@@ -35,6 +35,7 @@ func newMediaEcho(q *db.Queries, cfg *config.Config, st *storage.Fake) *echo.Ech
 	api.Use(auth.SessionMiddleware(q, cfg))
 	api.POST("/auth/register", ah.Register)
 	api.POST("/auth/login", ah.Login)
+	api.GET("/properties", ph.List)
 	api.GET("/properties/:id", ph.Get)
 	api.GET("/properties/:id/media", ph.ListMedia)
 	w := api.Group("/properties")
@@ -189,6 +190,33 @@ func TestMediaUploadAndThumbnail(t *testing.T) {
 	_ = sqlDB.QueryRow(`SELECT COUNT(*) FROM property_media WHERE property_id=$1 AND storage_key LIKE 'properties/%'`, propID).Scan(&keyCount)
 	if keyCount != 2 {
 		t.Fatalf("db rows with keys: %d", keyCount)
+	}
+	// Cover attached on property GET (first-position thumbnail).
+	rec := doReq(e, "GET", "/api/v1/properties/"+propID, "", "")
+	if rec.Code != 200 {
+		t.Fatalf("get property: %d", rec.Code)
+	}
+	var prop map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &prop)
+	cover, _ := prop["cover_thumbnail_url"].(string)
+	if cover == "" || !strings.HasSuffix(cover, "/thumb.jpg") {
+		t.Fatalf("cover thumbnail missing: %v", prop["cover_thumbnail_url"])
+	}
+	// Cover attached on public list too.
+	rec = doReq(e, "GET", "/api/v1/properties", "", "")
+	var list map[string][]map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &list)
+	found := false
+	for _, p := range list["properties"] {
+		if p["id"] == propID {
+			found = true
+			if c, _ := p["cover_thumbnail_url"].(string); c == "" {
+				t.Fatalf("list cover missing for %s", propID)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("property missing from public list")
 	}
 }
 

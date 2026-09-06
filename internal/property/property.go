@@ -75,10 +75,13 @@ type propertyResponse struct {
 	Latitude      *float64     `json:"latitude,omitempty"`
 	Longitude     *float64     `json:"longitude,omitempty"`
 	// Stage-05: set only by radius search, in meters.
-	DistanceMeters *float64        `json:"distance_meters,omitempty"`
-	Features       json.RawMessage `json:"features"`
-	CreatedAt      string          `json:"created_at"`
-	UpdatedAt      string          `json:"updated_at"`
+	DistanceMeters *float64 `json:"distance_meters,omitempty"`
+	// Stage-06: cover thumbnail URL (position 0), attached by list/search
+	// endpoints. Absent when the property has no photos.
+	CoverThumbnailURL *string         `json:"cover_thumbnail_url,omitempty"`
+	Features          json.RawMessage `json:"features"`
+	CreatedAt         string          `json:"created_at"`
+	UpdatedAt         string          `json:"updated_at"`
 }
 
 // validateCreate checks required fields and enum values.

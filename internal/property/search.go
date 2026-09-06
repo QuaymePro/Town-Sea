@@ -203,7 +203,7 @@ func mapSearchRows(h *Handler, c echo.Context, rows interface{}) []propertyRespo
 			)))
 		}
 	}
-	return out
+	return h.attachCovers(c.Request().Context(), out)
 }
 
 // Search GET /api/v1/properties/search — public, published-only, combinable
@@ -247,6 +247,7 @@ func (h *Handler) Search(c echo.Context) error {
 			resp.DistanceMeters = &d
 			out = append(out, resp)
 		}
+		out = h.attachCovers(c.Request().Context(), out)
 		return c.JSON(http.StatusOK, map[string]interface{}{
 			"properties": out, "limit": f.limit, "offset": f.offset, "sort": "distance",
 		})
