@@ -9,8 +9,8 @@
 | C | Property creation | DONE | a375a6f | ✅ PASS | agent/admin 201, client 403, unauth 401, agent_id from session, spoof ignored |
 | D | Property read | DONE | a375a6f | ✅ PASS | published public; draft 401/403/200-owner/200-admin; list published-only |
 | E | Property update/delete | DONE | a375a6f | ✅ PASS | cross-agent PUT/DELETE 403, admin any, owner ok, hard delete + 404 |
-| F | Frontend property UI | IN PROGRESS | — | — | /properties, /properties/detail?id=, /properties/new written; build running |
-| G | Multi-currency surface | DONE (backend) | a375a6f | ✅ PASS | ?currency= math verified (EUR 920000, NGN, GBP); frontend selector pending build |
+| F | Frontend property UI | DONE | 8d38018 | ✅ PASS | /properties, /properties/detail?id=, /properties/new; astro build 7 pages |
+| G | Multi-currency surface | DONE | 8d38018 | ✅ PASS | selector on list+detail; conversion math verified (EUR 920000, NGN, GBP) |
 
 ## Commits
 
@@ -18,6 +18,7 @@
 |------|---------|-------------|
 | 9421adc | A-B | properties and exchange_rates schema + sqlc queries — migrations verified, generate reproducible |
 | a375a6f | C-E | property CRUD handlers, ownership authz, read-time currency conversion — integration tests PASS |
+| 8d38018 | F-G | property list/detail/create pages with currency selector + @astrojs/check dep — astro build 7 pages |
 
 ## Recheck (Section 1, real evidence)
 
