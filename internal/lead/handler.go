@@ -3,6 +3,8 @@ package lead
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -172,9 +174,44 @@ func (h *Handler) CreateInquiry(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record inquiry"})
 	}
+	// Stage-04 outbox hook: notify the listing agent. Recipient is always the
+	// property's agent (who must act on the inquiry), regardless of the lead's
+	// current assignment. A write failure is logged, never request-failing: the
+	// inquiry already exists and a 500 here would invite duplicate resubmits.
+	h.notifyNewInquiry(ctx, prop.AgentID, lead, inq, prop.ID)
 	return c.JSON(http.StatusCreated, map[string]string{
 		"lead_id": lead.ID.String(), "inquiry_id": inq.ID.String(),
 	})
+}
+
+// notifyNewInquiry writes a pending outbox row for the listing agent.
+// General contact-us writes NO row (no agent to notify; admin polling would
+// be out-of-scope processing). Nothing ever reads this table yet.
+func (h *Handler) notifyNewInquiry(ctx context.Context, recipient uuid.UUID, lead db.Lead, inq db.Inquiry, propertyID uuid.UUID) {
+	payload, err := json.Marshal(map[string]string{
+		"lead_id":     lead.ID.String(),
+		"inquiry_id":  inq.ID.String(),
+		"property_id": propertyID.String(),
+		"lead_name":   lead.Name,
+		"lead_email":  lead.Email,
+	})
+	if err != nil {
+		log.Printf("outbox: marshal payload: %v", err)
+		return
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		log.Printf("outbox: new id: %v", err)
+		return
+	}
+	if _, err := h.q.CreateOutboxEntry(ctx, db.CreateOutboxEntryParams{
+		ID:              id,
+		RecipientUserID: recipient,
+		EventType:       "new_inquiry",
+		Payload:         payload,
+	}); err != nil {
+		log.Printf("outbox: insert: %v", err)
+	}
 }
 
 // CreateContact POST /api/v1/contact — public write-only general contact.

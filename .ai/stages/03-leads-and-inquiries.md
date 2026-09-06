@@ -73,6 +73,17 @@
 
 ---
 
+## Note (Stage-04 documentation action, no schema change)
+
+General contact-us messages live on Inquiry rows with NULL `property_id`
+(migration 000006). This was chosen over a Lead-only path specifically so the
+submitted message is preserved and surfaced to agents. If a dedicated
+lead-activity/notes feature is ever built, revisit whether general-contact
+messages belong there instead — the NULL-property convention is a minimal
+bridge, not a permanent model.
+
+---
+
 ## Verification Commands
 
 ```

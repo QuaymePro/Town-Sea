@@ -403,3 +403,57 @@ func TestSingleInquiryGet(t *testing.T) {
 		t.Fatalf("unauth inquiry GET should be 401, got %d", rec.Code)
 	}
 }
+
+func TestOutboxHook(t *testing.T) {
+	q, cfg, sqlDB, cleanup := testSetup(t)
+	defer cleanup()
+	e := newEcho(q, cfg)
+
+	agentA := registerToken(t, e, sqlDB, "agenta@example.com", "password123", "Agent A", "agent")
+	propA := createProperty(t, e, agentA, "Villa A", "published")
+	agentAID := userID(t, sqlDB, "agenta@example.com")
+
+	// Property inquiry → exactly one pending outbox row for the listing agent.
+	rec := doReq(e, "POST", "/api/v1/inquiries", fmt.Sprintf(`{"property_id":%q,"name":"Buyer","email":"outbox@example.com","message":"hi"}`, propA), "")
+	if rec.Code != 201 {
+		t.Fatalf("inquiry: %d %s", rec.Code, rec.Body.String())
+	}
+	var created map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+
+	var recipient, eventType, status, payload string
+	err := sqlDB.QueryRow(
+		`SELECT recipient_user_id, event_type, status, payload FROM notification_outbox`,
+	).Scan(&recipient, &eventType, &status, &payload)
+	if err != nil {
+		t.Fatalf("outbox row missing: %v", err)
+	}
+	if recipient != agentAID {
+		t.Fatalf("recipient = %s, want listing agent %s", recipient, agentAID)
+	}
+	if eventType != "new_inquiry" {
+		t.Fatalf("event_type = %q", eventType)
+	}
+	if status != "pending" {
+		t.Fatalf("status = %q, want pending (nothing processes the outbox)", status)
+	}
+	var p map[string]string
+	_ = json.Unmarshal([]byte(payload), &p)
+	if p["lead_id"] != created["lead_id"] || p["inquiry_id"] != created["inquiry_id"] || p["property_id"] != propA {
+		t.Fatalf("payload IDs wrong: %v", p)
+	}
+	if p["lead_email"] != "outbox@example.com" || p["lead_name"] != "Buyer" {
+		t.Fatalf("payload contact wrong: %v", p)
+	}
+
+	// General contact → NO outbox row (no agent to notify).
+	rec = doReq(e, "POST", "/api/v1/contact", `{"name":"Curious","email":"nocontact@example.com","message":"hello"}`, "")
+	if rec.Code != 201 {
+		t.Fatalf("contact: %d", rec.Code)
+	}
+	var count int
+	_ = sqlDB.QueryRow(`SELECT COUNT(*) FROM notification_outbox`).Scan(&count)
+	if count != 1 {
+		t.Fatalf("contact must not write outbox rows, count = %d", count)
+	}
+}

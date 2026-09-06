@@ -44,6 +44,16 @@ type Lead struct {
 	UpdatedAt time.Time     `json:"updated_at"`
 }
 
+// Stage-04: pending-only notification intents. No reader/sender exists yet.
+type NotificationOutbox struct {
+	ID              uuid.UUID       `json:"id"`
+	RecipientUserID uuid.UUID       `json:"recipient_user_id"`
+	EventType       string          `json:"event_type"`
+	Payload         json.RawMessage `json:"payload"`
+	Status          string          `json:"status"`
+	CreatedAt       time.Time       `json:"created_at"`
+}
+
 // Stage-02: property aggregate; structured columns for core fields, features JSONB for variable attributes.
 type Property struct {
 	ID            uuid.UUID       `json:"id"`
