@@ -53,12 +53,12 @@ type patchRequest struct {
 // --- Response types ---
 
 type inquiryResponse struct {
-	ID         string `json:"id"`
-	LeadID     string `json:"lead_id"`
-	PropertyID string `json:"property_id"`
-	Property   string `json:"property_title,omitempty"`
-	Message    string `json:"message"`
-	CreatedAt  string `json:"created_at"`
+	ID         string  `json:"id"`
+	LeadID     string  `json:"lead_id"`
+	PropertyID *string `json:"property_id,omitempty"`
+	Property   string  `json:"property_title,omitempty"`
+	Message    string  `json:"message"`
+	CreatedAt  string  `json:"created_at"`
 }
 
 type leadResponse struct {
@@ -97,12 +97,17 @@ func toLeadResponse(l db.Lead) leadResponse {
 }
 
 func toInquiryResponse(i db.Inquiry, propertyTitle string) inquiryResponse {
-	return inquiryResponse{
+	r := inquiryResponse{
 		ID: i.ID.String(), LeadID: i.LeadID.String(),
-		PropertyID: i.PropertyID.String(), Property: propertyTitle,
+		Property:  propertyTitle,
 		Message:   i.Message,
 		CreatedAt: i.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
+	if i.PropertyID.Valid {
+		v := i.PropertyID.UUID.String()
+		r.PropertyID = &v
+	}
+	return r
 }
 
 // canSeeLead reports whether u may read/mutate the lead.

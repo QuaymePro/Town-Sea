@@ -12,9 +12,9 @@
 |---|---|
 | `leads` table | `id UUID PK` (UUIDv7, Go), `name TEXT NOT NULL`, `email TEXT NOT NULL`, `phone TEXT NULL`, `status TEXT NOT NULL DEFAULT 'new' CHECK (new/contacted/qualified/closed)`, `agent_id UUID NULL REFERENCES users(id) ON DELETE SET NULL` (null = unassigned), `source TEXT NOT NULL CHECK (property_inquiry/contact_us)`, `created_at/updated_at TIMESTAMPTZ DEFAULT now()` |
 | Dedup enforcement | DB-level `UNIQUE INDEX leads_email_lower_unique ON leads (lower(email))` + handler retry-on-conflict (re-lookup + attach). Rationale: lookup-then-create alone has a TOCTOU race under concurrent double-submit; the unique index makes it race-safe. Documented choice per prompt |
-| `inquiries` table | `id UUID PK`, `lead_id UUID NOT NULL REFERENCES leads(id) ON DELETE CASCADE`, `property_id UUID NOT NULL REFERENCES properties(id) ON DELETE CASCADE`, `message TEXT NOT NULL CHECK (char_length>0)`, `created_at TIMESTAMPTZ DEFAULT now()`. `property_id` is NOT NULL: general contact-us creates a Lead only (no Inquiry row), since an Inquiry is defined as a property-tied contact event. Documented choice per prompt |
+| `inquiries` table | `id UUID PK`, `lead_id UUID NOT NULL → leads CASCADE`, `property_id UUID NULL → properties CASCADE` (**nullable**: NULL = general contact-us submission, preserving the message; a Lead-only path would silently discard it — the locked decisions bless either option), `message TEXT NOT NULL`, `created_at`. Published-at-creation enforced in handler for non-NULL property_id |
 | Indexes | `leads(lower(email))` unique, `leads(agent_id)`, `leads(status)`, `inquiries(lead_id)`, `inquiries(property_id)` |
-| Migration | `000005_leads_and_inquiries.up/down.sql`, reversible |
+| Migrations | `000005_leads_and_inquiries.up/down.sql` + `000006_inquiry_nullable_property.up/down.sql` (NULL-able property_id; down deletes NULL-property rows first so the NOT NULL restore cannot fail), reversible |
 
 ## B. sqlc Queries
 

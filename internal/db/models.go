@@ -22,11 +22,12 @@ type ExchangeRate struct {
 
 // Stage-03: property-specific contact events; always tied to a published property at creation (enforced in handler).
 type Inquiry struct {
-	ID         uuid.UUID `json:"id"`
-	LeadID     uuid.UUID `json:"lead_id"`
-	PropertyID uuid.UUID `json:"property_id"`
-	Message    string    `json:"message"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID     uuid.UUID `json:"id"`
+	LeadID uuid.UUID `json:"lead_id"`
+	// NULL for general contact-us submissions (message preserved, no property context). Set for property inquiries (property was published at creation, enforced in handler).
+	PropertyID uuid.NullUUID `json:"property_id"`
+	Message    string        `json:"message"`
+	CreatedAt  time.Time     `json:"created_at"`
 }
 
 // Stage-03: CRM-tracked contact identities, deduped by email, optionally assigned to an agent.

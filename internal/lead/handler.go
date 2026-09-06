@@ -165,7 +165,9 @@ func (h *Handler) CreateInquiry(c echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
 	}
 	inq, err := h.q.CreateInquiry(ctx, db.CreateInquiryParams{
-		ID: inqID, LeadID: lead.ID, PropertyID: prop.ID, Message: req.Message,
+		ID: inqID, LeadID: lead.ID,
+		PropertyID: uuid.NullUUID{UUID: prop.ID, Valid: true},
+		Message:    req.Message,
 	})
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record inquiry"})
@@ -176,7 +178,10 @@ func (h *Handler) CreateInquiry(c echo.Context) error {
 }
 
 // CreateContact POST /api/v1/contact — public write-only general contact.
-// Creates/attaches a Lead only (no Inquiry row); never touches agent_id.
+// Creates/attaches a Lead (agent_id never touched) plus an Inquiry with NULL
+// property_id so the submitted message is preserved and surfaced to agents.
+// (A Lead-only path would silently discard the message; activity/notes tables
+// that could otherwise hold it are explicitly deferred.)
 func (h *Handler) CreateContact(c echo.Context) error {
 	var req contactRequest
 	if err := c.Bind(&req); err != nil {
@@ -198,12 +203,30 @@ func (h *Handler) CreateContact(c echo.Context) error {
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record contact"})
 	}
-	return c.JSON(http.StatusCreated, map[string]string{"lead_id": lead.ID.String()})
+	inqID, err := uuid.NewV7()
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+	}
+	inq, err := h.q.CreateInquiry(c.Request().Context(), db.CreateInquiryParams{
+		ID: inqID, LeadID: lead.ID,
+		PropertyID: uuid.NullUUID{},
+		Message:    req.Message,
+	})
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record contact"})
+	}
+	return c.JSON(http.StatusCreated, map[string]string{
+		"lead_id": lead.ID.String(), "inquiry_id": inq.ID.String(),
+	})
 }
 
 // propertyTitle resolves a title best-effort for inquiry responses.
-func (h *Handler) propertyTitle(ctx context.Context, id uuid.UUID) string {
-	p, err := h.q.GetPropertyByID(ctx, id)
+// NULL property_id (general contact) yields "".
+func (h *Handler) propertyTitle(ctx context.Context, id uuid.NullUUID) string {
+	if !id.Valid {
+		return ""
+	}
+	p, err := h.q.GetPropertyByID(ctx, id.UUID)
 	if err != nil {
 		return ""
 	}

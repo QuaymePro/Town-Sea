@@ -18,10 +18,10 @@ RETURNING id, lead_id, property_id, message, created_at
 `
 
 type CreateInquiryParams struct {
-	ID         uuid.UUID `json:"id"`
-	LeadID     uuid.UUID `json:"lead_id"`
-	PropertyID uuid.UUID `json:"property_id"`
-	Message    string    `json:"message"`
+	ID         uuid.UUID     `json:"id"`
+	LeadID     uuid.UUID     `json:"lead_id"`
+	PropertyID uuid.NullUUID `json:"property_id"`
+	Message    string        `json:"message"`
 }
 
 func (q *Queries) CreateInquiry(ctx context.Context, arg CreateInquiryParams) (Inquiry, error) {

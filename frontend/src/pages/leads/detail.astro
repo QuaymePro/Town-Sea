@@ -1,0 +1,132 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Lead — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-10">
+    <div class="mx-auto max-w-2xl">
+      <a href="/leads" class="text-sm text-neutral-500 hover:text-neutral-700">← All leads</a>
+      <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div id="detail" class="hidden mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200"></div>
+
+      <div id="manage-card" class="hidden mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+        <h2 class="text-lg font-semibold tracking-tight">Manage lead</h2>
+        <div class="mt-3 flex items-end gap-3">
+          <div class="flex-1">
+            <label class="block text-sm font-medium text-neutral-700" for="status">Status</label>
+            <select id="status" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+              <option value="new">new</option>
+              <option value="contacted">contacted</option>
+              <option value="qualified">qualified</option>
+              <option value="closed">closed</option>
+            </select>
+          </div>
+          <button id="save-status" class="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">Save status</button>
+        </div>
+        <div id="reassign-row" class="hidden mt-3 items-end gap-3">
+          <div class="flex-1">
+            <label class="block text-sm font-medium text-neutral-700" for="agent-id">Assign to agent (admin only, user id)</label>
+            <input id="agent-id" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-mono" placeholder="uuid of agent user" />
+          </div>
+          <button id="save-agent" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium hover:bg-neutral-50">Reassign</button>
+        </div>
+        <p id="manage-msg" class="hidden mt-3 rounded-lg px-3 py-2 text-sm"></p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    const id = new URLSearchParams(location.search).get('id') || '';
+    const errorEl = document.getElementById('error')!;
+    const detailEl = document.getElementById('detail')!;
+    const manageEl = document.getElementById('manage-card')!;
+    const msgEl = document.getElementById('manage-msg')!;
+    let isAdmin = false;
+
+    function escapeHtml(s: any) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    }
+    function showMsg(ok: boolean, text: string) {
+      msgEl.textContent = text;
+      msgEl.className = ok
+        ? 'mt-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700'
+        : 'mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700';
+    }
+
+    async function load() {
+      if (!id) {
+        errorEl.textContent = 'Missing lead id.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      try {
+        const me = await fetch(`${apiBase}/api/v1/auth/me`, { credentials: 'include' });
+        if (me.ok) {
+          const meData = await me.json();
+          isAdmin = meData.user.role === 'admin';
+        }
+        const res = await fetch(`${apiBase}/api/v1/leads/${id}`, { credentials: 'include' });
+        if (res.status === 401) throw new Error('Please sign in as an agent or admin.');
+        if (res.status === 403) throw new Error('You do not have access to this lead.');
+        if (res.status === 404) throw new Error('Lead not found.');
+        if (!res.ok) throw new Error(`Request failed (${res.status})`);
+        const l = await res.json();
+        const inqs = (l.inquiries || []).map((q: any) => `
+          <li class="rounded-lg bg-neutral-50 p-3 ring-1 ring-neutral-200">
+            <p class="text-sm">${escapeHtml(q.message)}</p>
+            <p class="mt-1 text-xs text-neutral-400">About: ${escapeHtml(q.property_title || (q.property_id ? q.property_id : 'General contact'))} · ${new Date(q.created_at).toLocaleString()}</p>
+          </li>`).join('');
+        detailEl.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <h1 class="text-2xl font-semibold tracking-tight">${escapeHtml(l.name)}</h1>
+            <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(l.status)}</span>
+          </div>
+          <p class="mt-1 text-sm text-neutral-500">${escapeHtml(l.email)}${l.phone ? ` · ${escapeHtml(l.phone)}` : ''}</p>
+          <p class="mt-1 text-xs text-neutral-400">Source: ${escapeHtml(l.source)}${l.agent_id ? ` · assigned: ${escapeHtml(l.agent_id)}` : ' · unassigned (admin only)'} · since ${new Date(l.created_at).toLocaleString()}</p>
+          <h2 class="mt-5 text-sm font-semibold">Linked inquiries (${(l.inquiries || []).length})</h2>
+          ${(l.inquiries || []).length ? `<ul class="mt-2 space-y-2">${inqs}</ul>` : '<p class="mt-2 text-sm text-neutral-400">No inquiries — created via general contact.</p>'}`;
+        detailEl.classList.remove('hidden');
+        manageEl.classList.remove('hidden');
+        (document.getElementById('status') as HTMLSelectElement).value = l.status;
+        if (isAdmin) {
+          const row = document.getElementById('reassign-row')!;
+          row.classList.remove('hidden');
+          row.classList.add('flex');
+          if (l.agent_id) (document.getElementById('agent-id') as HTMLInputElement).value = l.agent_id;
+        }
+      } catch (err: any) {
+        errorEl.textContent = err.message || 'Could not load lead.';
+        errorEl.classList.remove('hidden');
+      }
+    }
+
+    async function patch(payload: Record<string, string>) {
+      try {
+        const res = await fetch(`${apiBase}/api/v1/leads/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(payload),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showMsg(false, body.error || `Failed (${res.status})`);
+          return;
+        }
+        showMsg(true, 'Saved.');
+        load();
+      } catch (err: any) {
+        showMsg(false, err.message || 'Network error');
+      }
+    }
+
+    document.getElementById('save-status')!.addEventListener('click', () => {
+      patch({ status: (document.getElementById('status') as HTMLSelectElement).value });
+    });
+    document.getElementById('save-agent')!.addEventListener('click', () => {
+      patch({ agent_id: (document.getElementById('agent-id') as HTMLInputElement).value.trim() });
+    });
+    load();
+  </script>
+</Layout>

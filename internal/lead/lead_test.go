@@ -254,7 +254,7 @@ func TestContactAndVisibility(t *testing.T) {
 	propA := createProperty(t, e, agentA, "Villa A", "published")
 	agentAID, agentBID := userID(t, sqlDB, "agenta@example.com"), userID(t, sqlDB, "agentb@example.com")
 
-	// 1. General contact creates UNASSIGNED lead (no inquiry row)
+	// 1. General contact creates UNASSIGNED lead + NULL-property inquiry (message preserved)
 	rec := doReq(e, "POST", "/api/v1/contact", `{"name":"Curious","email":"curious@example.com","message":"Tell me more"}`, "")
 	if rec.Code != 201 {
 		t.Fatalf("contact: %d %s", rec.Code, rec.Body.String())
@@ -262,6 +262,9 @@ func TestContactAndVisibility(t *testing.T) {
 	var cResp map[string]string
 	_ = json.Unmarshal(rec.Body.Bytes(), &cResp)
 	contactLeadID := cResp["lead_id"]
+	if cResp["inquiry_id"] == "" {
+		t.Fatalf("contact should return inquiry_id: %s", rec.Body.String())
+	}
 	var agentID sql.NullString
 	var source string
 	_ = sqlDB.QueryRow("SELECT agent_id, source FROM leads WHERE id=$1", contactLeadID).Scan(&agentID, &source)
@@ -272,9 +275,15 @@ func TestContactAndVisibility(t *testing.T) {
 		t.Fatalf("source: %s", source)
 	}
 	var n int
-	_ = sqlDB.QueryRow("SELECT COUNT(*) FROM inquiries WHERE lead_id=$1", contactLeadID).Scan(&n)
-	if n != 0 {
-		t.Fatalf("contact must create no inquiry rows")
+	var propNull bool
+	_ = sqlDB.QueryRow("SELECT COUNT(*), bool_and(property_id IS NULL) FROM inquiries WHERE lead_id=$1", contactLeadID).Scan(&n, &propNull)
+	if n != 1 || !propNull {
+		t.Fatalf("contact must create exactly 1 NULL-property inquiry, got count=%d null=%v", n, propNull)
+	}
+	var msg string
+	_ = sqlDB.QueryRow("SELECT message FROM inquiries WHERE lead_id=$1", contactLeadID).Scan(&msg)
+	if msg != "Tell me more" {
+		t.Fatalf("contact message not preserved: %q", msg)
 	}
 
 	// 2. Unassigned lead: invisible to agents, visible to admin
