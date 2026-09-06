@@ -85,9 +85,9 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 
 		// Stage-04: per-IP rate limits on credential-checking and public
 		// write endpoints. Burst = limit; see internal/ratelimit for tuning.
-		loginLimit := ratelimit.New(10)    // 10 logins/min/IP
-		registerLimit := ratelimit.New(5)  // 5 registrations/min/IP (argon2-heavy)
-		submitLimit := ratelimit.New(20)   // 20 inquiries|contacts/min/IP
+		loginLimit := ratelimit.New(10)   // 10 logins/min/IP
+		registerLimit := ratelimit.New(5) // 5 registrations/min/IP (argon2-heavy)
+		submitLimit := ratelimit.New(20)  // 20 inquiries|contacts/min/IP
 
 		// Public auth endpoints
 		v1.POST("/auth/register", ah.Register, ratelimit.Middleware(registerLimit))
