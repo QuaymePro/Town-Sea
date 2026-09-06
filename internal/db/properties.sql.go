@@ -10,7 +10,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	uuid "github.com/google/uuid"
+	"github.com/google/uuid"
 )
 
 const createProperty = `-- name: CreateProperty :one

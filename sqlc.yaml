@@ -11,9 +11,9 @@ sql:
         emit_json_tags: true
         emit_db_tags: false
         emit_empty_slices: true
-        overrides:
-          - db_type: "uuid"
-            go_type:
-              import: "github.com/google/uuid"
-              package: "uuid"
-              type: "UUID"
+        # NOTE (Stage-03): the uuid override was removed. It emitted
+        # `uuid "github.com/google/uuid"` alongside sqlc's own
+        # `"github.com/google/uuid"` import once nullable uuid columns
+        # (leads.agent_id) required uuid.NullUUID — duplicate import,
+        # would not compile. sqlc's default uuid mapping is the same
+        # github.com/google/uuid package, so generated types are unchanged.

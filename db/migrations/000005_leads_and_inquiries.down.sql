@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS inquiries;
+DROP TABLE IF EXISTS leads;

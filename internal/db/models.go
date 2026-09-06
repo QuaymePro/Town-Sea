@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"time"
 
-	uuid "github.com/google/uuid"
+	"github.com/google/uuid"
 )
 
 // Stage-02: placeholder rates for read-time display conversion. No live API.
@@ -18,6 +18,29 @@ type ExchangeRate struct {
 	TargetCurrency string    `json:"target_currency"`
 	Rate           string    `json:"rate"`
 	AsOf           time.Time `json:"as_of"`
+}
+
+// Stage-03: property-specific contact events; always tied to a published property at creation (enforced in handler).
+type Inquiry struct {
+	ID         uuid.UUID `json:"id"`
+	LeadID     uuid.UUID `json:"lead_id"`
+	PropertyID uuid.UUID `json:"property_id"`
+	Message    string    `json:"message"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// Stage-03: CRM-tracked contact identities, deduped by email, optionally assigned to an agent.
+type Lead struct {
+	ID     uuid.UUID      `json:"id"`
+	Name   string         `json:"name"`
+	Email  string         `json:"email"`
+	Phone  sql.NullString `json:"phone"`
+	Status string         `json:"status"`
+	// NULL means unassigned (admin-only visibility until assigned).
+	AgentID   uuid.NullUUID `json:"agent_id"`
+	Source    string        `json:"source"`
+	CreatedAt time.Time     `json:"created_at"`
+	UpdatedAt time.Time     `json:"updated_at"`
 }
 
 // Stage-02: property aggregate; structured columns for core fields, features JSONB for variable attributes.
