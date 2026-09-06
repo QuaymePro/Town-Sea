@@ -13,6 +13,7 @@ import (
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/storage"
 )
 
 // Handler serves property CRUD. Read authorization uses one query + Go check
@@ -21,12 +22,22 @@ import (
 // for unauthenticated vs wrong-owner callers (a WHERE-agent_id query variant
 // would conflate "not found" with "forbidden" and complicate the admin path).
 type Handler struct {
-	q   *db.Queries
-	cfg *config.Config
+	q       *db.Queries
+	cfg     *config.Config
+	storage storage.Storage
 }
 
 func NewHandler(q *db.Queries, cfg *config.Config) *Handler {
-	return &Handler{q: q, cfg: cfg}
+	return &Handler{q: q, cfg: cfg, storage: storage.Disabled{}}
+}
+
+// NewHandlerWithStorage injects the storage backend (S3 in production, fake
+// in tests). Plain NewHandler defaults to Disabled → uploads 501.
+func NewHandlerWithStorage(q *db.Queries, cfg *config.Config, st storage.Storage) *Handler {
+	if st == nil {
+		st = storage.Disabled{}
+	}
+	return &Handler{q: q, cfg: cfg, storage: st}
 }
 
 // convertPrice computes display price at read time via exchange_rates.
@@ -280,6 +291,13 @@ func (h *Handler) Delete(c echo.Context) error {
 	}
 	if !isOwnerOrAdmin(u, existing.AgentID) {
 		return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+	}
+	// Stage-06: explicitly clean up media storage objects BEFORE the DB
+	// delete. The FK CASCADE below clears rows but cannot reach cloud
+	// storage — without this, objects would silently orphan. Any cleanup
+	// failure aborts the whole deletion (no silent leaks).
+	if err := h.deletePropertyMedia(c.Request().Context(), id); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to clean up property photos"})
 	}
 	if err := h.q.DeleteProperty(c.Request().Context(), id); err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete property"})

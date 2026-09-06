@@ -17,6 +17,7 @@ import (
 	"github.com/townandsea/townandsea/internal/lead"
 	"github.com/townandsea/townandsea/internal/property"
 	"github.com/townandsea/townandsea/internal/ratelimit"
+	"github.com/townandsea/townandsea/internal/storage"
 )
 
 // Server wraps the Echo instance and application state.
@@ -100,14 +101,15 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		admin.Use(auth.RequireRole("admin"))
 		admin.POST("/users", ah.AdminCreateUser)
 
-		// Stage-02: property aggregate
-		ph := property.NewHandler(q, cfg)
+		// Stage-02: property aggregate (Stage-06: storage injected for media).
+		ph := property.NewHandlerWithStorage(q, cfg, newStorageFromConfig(cfg))
 
 		// Public reads (handler enforces draft/archived visibility)
 		v1.GET("/properties", ph.List)
 		v1.GET("/properties/search", ph.Search)
 		v1.GET("/properties/mine", ph.Mine, auth.RequireAuth())
 		v1.GET("/properties/:id", ph.Get)
+		v1.GET("/properties/:id/media", ph.ListMedia)
 
 		// Agent/admin writes (handler enforces ownership on update/delete)
 		propWrite := v1.Group("/properties")
@@ -115,6 +117,10 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		propWrite.POST("", ph.Create)
 		propWrite.PUT("/:id", ph.Update)
 		propWrite.DELETE("/:id", ph.Delete)
+		// Stage-06: media management (same ownership pattern).
+		propWrite.POST("/:id/media", ph.UploadMedia)
+		propWrite.PATCH("/:id/media/reorder", ph.ReorderMedia)
+		propWrite.DELETE("/:id/media/:media_id", ph.DeleteMedia)
 
 		// Stage-03: leads & inquiries
 		lh := lead.NewHandler(q, cfg)
@@ -138,6 +144,29 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 	}
 
 	return &Server{echo: e, cfg: cfg, db: sqlDB, q: q}, nil
+}
+
+// newStorageFromConfig wires the object-storage backend from configuration.
+// No bucket configured → Disabled (uploads 501 loudly instead of attempting
+// real network calls). S3 construction failures also fall back to Disabled
+// with a startup log — media uploads 501 rather than crashing the server.
+func newStorageFromConfig(cfg *config.Config) storage.Storage {
+	if cfg.StorageBucket == "" {
+		return storage.Disabled{}
+	}
+	s3c, err := storage.NewS3(storage.S3Config{
+		Endpoint:  cfg.StorageEndpoint,
+		Region:    cfg.StorageRegion,
+		Bucket:    cfg.StorageBucket,
+		AccessKey: cfg.StorageKey,
+		SecretKey: cfg.StorageSecret,
+		PublicURL: cfg.StoragePublicURL,
+	})
+	if err != nil {
+		log.Printf("server: storage disabled: %v", err)
+		return storage.Disabled{}
+	}
+	return s3c
 }
 
 // Echo returns the underlying Echo instance (for testing).
