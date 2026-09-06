@@ -9,13 +9,16 @@
 | C | sqlc queries | DONE | — | ✅ PASS | generate clean |
 | D | Upload endpoint | IN PROGRESS | — | — | written; awaiting vet+test |
 | E | Read/reorder/delete + cleanup | IN PROGRESS | — | — | written; awaiting vet+test |
-| F | Frontend media UI | DONE | — | ✅ PASS | gallery+upload+reorder/delete on detail, covers on list; build/check/lint clean |
-| G | Verification surface | DONE | — | ✅ PASS | cover badge, counts, distances; mock-backed proofs green |
+| F | Frontend media UI | DONE | 75aec76 | ✅ PASS | gallery+upload+reorder/delete on detail, covers on list; build/check/lint clean |
+| G | Verification surface | DONE | 75aec76 | ✅ PASS | cover badge, counts, distances; mock-backed proofs green |
 
 ## Commits
 
 | Hash | Section | Description |
 |------|---------|-------------|
+| dec9f24 | A-C | S3-compatible storage interface+client, property_media schema+queries |
+| 4555f6a | D-E | media upload/list/reorder/delete + property-delete storage cleanup |
+| 75aec76 | F-G | photo gallery, owner upload/reorder/delete, list covers |
 
 ## Recheck (Section 1)
 
