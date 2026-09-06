@@ -84,6 +84,16 @@ type Property struct {
 	Location interface{} `json:"location"`
 }
 
+// Stage-06: ordered photos per property; keys resolve to public URLs; position 0 is the cover.
+type PropertyMedium struct {
+	ID           uuid.UUID `json:"id"`
+	PropertyID   uuid.UUID `json:"property_id"`
+	StorageKey   string    `json:"storage_key"`
+	ThumbnailKey string    `json:"thumbnail_key"`
+	Position     int32     `json:"position"`
+	CreatedAt    time.Time `json:"created_at"`
+}
+
 // Tracks applied schema versions for audit and reproducibility.
 type SchemaVersion struct {
 	ID          int32          `json:"id"`

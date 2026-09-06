@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 // Config holds all application configuration.
@@ -23,6 +24,17 @@ type Config struct {
 
 	// Environment
 	Environment string // development, staging, production
+
+	// Object storage (S3-compatible: AWS S3, Cloudflare R2, MinIO, ...).
+	// Empty Bucket means media upload endpoints are disabled (501).
+	StorageEndpoint string // custom endpoint URL, e.g. https://<account>.r2.cloudflarestorage.com
+	StorageRegion   string
+	StorageBucket   string
+	StorageKey      string
+	StorageSecret   string
+	// Public base URL objects are served from, e.g. https://media.example.com
+	// or https://<bucket>.r2.dev. No trailing slash.
+	StoragePublicURL string
 }
 
 // Load reads configuration from environment variables.
@@ -32,6 +44,13 @@ func Load() (*Config, error) {
 		ListenAddr:  getEnv("LISTEN_ADDR", ":8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		Environment: getEnv("ENVIRONMENT", "development"),
+
+		StorageEndpoint:  os.Getenv("STORAGE_ENDPOINT"),
+		StorageRegion:    getEnv("STORAGE_REGION", "auto"),
+		StorageBucket:    os.Getenv("STORAGE_BUCKET"),
+		StorageKey:       os.Getenv("STORAGE_ACCESS_KEY"),
+		StorageSecret:    os.Getenv("STORAGE_SECRET_KEY"),
+		StoragePublicURL: strings.TrimSuffix(os.Getenv("STORAGE_PUBLIC_BASE_URL"), "/"),
 	}
 
 	if cfg.DatabaseURL == "" {
