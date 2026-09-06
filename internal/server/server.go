@@ -4,9 +4,11 @@ package server
 import (
 	"context"
 	"database/sql"
+	"log"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
+	_ "github.com/lib/pq"
 
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/config"
@@ -14,6 +16,7 @@ import (
 	"github.com/townandsea/townandsea/internal/health"
 	"github.com/townandsea/townandsea/internal/lead"
 	"github.com/townandsea/townandsea/internal/property"
+	"github.com/townandsea/townandsea/internal/ratelimit"
 )
 
 // Server wraps the Echo instance and application state.
@@ -31,7 +34,13 @@ func New(cfg *config.Config) (*Server, error) {
 }
 
 // NewWithDB creates a server with an explicit sql.DB connection.
+// It refuses to configure (let alone listen) when production cookie safety
+// fails — callers (main) treat a non-nil error as fatal startup.
 func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
+	if err := auth.CheckCookieSafety(cfg.Environment, auth.CookieSecureForEnv); err != nil {
+		return nil, err
+	}
+
 	e := echo.New()
 	e.HideBanner = true
 
@@ -58,7 +67,9 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		// Lazily open DB if URL provided and no explicit DB
 		var err error
 		sqlDB, err = sql.Open("postgres", cfg.DatabaseURL)
-		if err == nil {
+		if err != nil {
+			log.Printf("server: opening database: %v (API routes disabled)", err)
+		} else {
 			q = db.New(sqlDB)
 		}
 	}
@@ -72,9 +83,15 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		// Session middleware applied globally to API routes (also to non-API for cookie refresh)
 		v1.Use(auth.SessionMiddleware(q, cfg))
 
+		// Stage-04: per-IP rate limits on credential-checking and public
+		// write endpoints. Burst = limit; see internal/ratelimit for tuning.
+		loginLimit := ratelimit.New(10)    // 10 logins/min/IP
+		registerLimit := ratelimit.New(5)  // 5 registrations/min/IP (argon2-heavy)
+		submitLimit := ratelimit.New(20)   // 20 inquiries|contacts/min/IP
+
 		// Public auth endpoints
-		v1.POST("/auth/register", ah.Register)
-		v1.POST("/auth/login", ah.Login)
+		v1.POST("/auth/register", ah.Register, ratelimit.Middleware(registerLimit))
+		v1.POST("/auth/login", ah.Login, ratelimit.Middleware(loginLimit))
 		v1.POST("/auth/logout", ah.Logout)
 		v1.GET("/auth/me", ah.Me)
 
@@ -102,8 +119,9 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		lh := lead.NewHandler(q, cfg)
 
 		// Public write-only submission (no auth; never readable back publicly)
-		v1.POST("/inquiries", lh.CreateInquiry)
-		v1.POST("/contact", lh.CreateContact)
+		// Rate-limited per IP (shared submission bucket).
+		v1.POST("/inquiries", lh.CreateInquiry, ratelimit.Middleware(submitLimit))
+		v1.POST("/contact", lh.CreateContact, ratelimit.Middleware(submitLimit))
 
 		// Agent/admin lead management (handler enforces assignment visibility;
 		// client role is rejected by RequireRole, unauthenticated by handlers)
