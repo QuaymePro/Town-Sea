@@ -80,6 +80,8 @@ type Property struct {
 	Features  json.RawMessage `json:"features"`
 	CreatedAt time.Time       `json:"created_at"`
 	UpdatedAt time.Time       `json:"updated_at"`
+	// Stage-05: derived geography for ST_DWithin/ST_Distance radius search; maintained by trigger from lat/lng.
+	Location interface{} `json:"location"`
 }
 
 // Tracks applied schema versions for audit and reproducibility.

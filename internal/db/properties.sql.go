@@ -27,7 +27,7 @@ INSERT INTO properties (
 RETURNING id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 `
 
 type CreatePropertyParams struct {
@@ -107,6 +107,7 @@ func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) 
 		&i.Features,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Location,
 	)
 	return i, err
 }
@@ -125,7 +126,7 @@ const getPropertyByID = `-- name: GetPropertyByID :one
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 FROM properties
 WHERE id = $1
 LIMIT 1
@@ -158,6 +159,7 @@ func (q *Queries) GetPropertyByID(ctx context.Context, id uuid.UUID) (Property, 
 		&i.Features,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Location,
 	)
 	return i, err
 }
@@ -166,7 +168,7 @@ const listPropertiesByAgent = `-- name: ListPropertiesByAgent :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 FROM properties
 WHERE agent_id = $1
 ORDER BY created_at DESC
@@ -212,6 +214,7 @@ func (q *Queries) ListPropertiesByAgent(ctx context.Context, arg ListPropertiesB
 			&i.Features,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Location,
 		); err != nil {
 			return nil, err
 		}
@@ -230,7 +233,7 @@ const listPublishedProperties = `-- name: ListPublishedProperties :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 FROM properties
 WHERE status = 'published'
 ORDER BY created_at DESC
@@ -275,6 +278,7 @@ func (q *Queries) ListPublishedProperties(ctx context.Context, arg ListPublished
 			&i.Features,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Location,
 		); err != nil {
 			return nil, err
 		}
@@ -315,7 +319,7 @@ WHERE id = $1
 RETURNING id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 `
 
 type UpdatePropertyParams struct {
@@ -389,6 +393,7 @@ func (q *Queries) UpdateProperty(ctx context.Context, arg UpdatePropertyParams) 
 		&i.Features,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Location,
 	)
 	return i, err
 }

@@ -16,13 +16,13 @@ INSERT INTO properties (
 RETURNING id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at;
+    created_at, updated_at, location;
 
 -- name: GetPropertyByID :one
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 FROM properties
 WHERE id = $1
 LIMIT 1;
@@ -31,7 +31,7 @@ LIMIT 1;
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 FROM properties
 WHERE status = 'published'
 ORDER BY created_at DESC
@@ -41,7 +41,7 @@ LIMIT $1 OFFSET $2;
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, location
 FROM properties
 WHERE agent_id = $1
 ORDER BY created_at DESC
@@ -73,7 +73,7 @@ WHERE id = $1
 RETURNING id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at;
+    created_at, updated_at, location;
 
 -- name: DeleteProperty :exec
 DELETE FROM properties
