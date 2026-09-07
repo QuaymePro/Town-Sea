@@ -15,6 +15,7 @@ import (
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/health"
 	"github.com/townandsea/townandsea/internal/lead"
+	"github.com/townandsea/townandsea/internal/notify"
 	"github.com/townandsea/townandsea/internal/property"
 	"github.com/townandsea/townandsea/internal/ratelimit"
 	"github.com/townandsea/townandsea/internal/storage"
@@ -26,6 +27,8 @@ type Server struct {
 	cfg  *config.Config
 	db   *sql.DB
 	q    *db.Queries
+	// notifyProc is nil unless SMTP is configured (Stage-07).
+	notifyProc *notify.Processor
 }
 
 // New creates a configured Server instance. If db is nil, auth routes are still
@@ -141,9 +144,36 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		inqRW := v1.Group("/inquiries")
 		inqRW.Use(auth.RequireRole("agent", "admin"))
 		inqRW.GET("/:id", lh.GetInquiry)
+
+		// Stage-07: outbox processor (in-process ticker goroutine). Started
+		// only when an SMTP relay is configured; otherwise logged once and
+		// skipped — no dials, no sends, nothing to shut down.
+		srv := &Server{echo: e, cfg: cfg, db: sqlDB, q: q}
+		srv.notifyProc = startNotifier(q, cfg)
+		return srv, nil
 	}
 
 	return &Server{echo: e, cfg: cfg, db: sqlDB, q: q}, nil
+}
+
+// startNotifier wires the notification processor or explains why it stays
+// off. Returned processor may be nil (SMTP unconfigured).
+func startNotifier(q *db.Queries, cfg *config.Config) *notify.Processor {
+	if cfg.SMTPHost == "" {
+		log.Printf("server: notifications disabled (SMTP_HOST not set)")
+		return nil
+	}
+	sender := notify.NewSMTP(notify.SMTPConfig{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		Username: cfg.SMTPUsername,
+		Password: cfg.SMTPPassword,
+		From:     cfg.SMTPFromAddress,
+	})
+	proc := notify.NewProcessor(q, sender, cfg.AppBaseURL, log.Default())
+	proc.Start(context.Background())
+	log.Printf("server: notification processor started (every %s)", notify.DefaultInterval)
+	return proc
 }
 
 // newStorageFromConfig wires the object-storage backend from configuration.
@@ -179,7 +209,12 @@ func (s *Server) Start() error {
 	return s.echo.Start(s.cfg.ListenAddr)
 }
 
-// Shutdown gracefully shuts down the server.
+// Shutdown gracefully shuts down the server, stopping the notification
+// processor first (Stage-00 graceful pattern reused: caller supplies the
+// timeout context).
 func (s *Server) Shutdown(ctx context.Context) error {
+	if s.notifyProc != nil {
+		s.notifyProc.Stop()
+	}
 	return s.echo.Shutdown(ctx)
 }
