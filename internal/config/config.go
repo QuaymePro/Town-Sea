@@ -35,6 +35,17 @@ type Config struct {
 	// Public base URL objects are served from, e.g. https://media.example.com
 	// or https://<bucket>.r2.dev. No trailing slash.
 	StoragePublicURL string
+
+	// Outbound email (generic SMTP relay: SendGrid, Postmark, Resend,
+	// Mailgun, SES, ...). Empty Host means the notification processor
+	// never starts (no dials, no sends).
+	SMTPHost        string
+	SMTPPort        int
+	SMTPUsername    string
+	SMTPPassword    string
+	SMTPFromAddress string
+	// Public base URL of the web frontend, used for links in emails.
+	AppBaseURL string
 }
 
 // Load reads configuration from environment variables.
@@ -51,6 +62,13 @@ func Load() (*Config, error) {
 		StorageKey:       os.Getenv("STORAGE_ACCESS_KEY"),
 		StorageSecret:    os.Getenv("STORAGE_SECRET_KEY"),
 		StoragePublicURL: strings.TrimSuffix(os.Getenv("STORAGE_PUBLIC_BASE_URL"), "/"),
+
+		SMTPHost:        os.Getenv("SMTP_HOST"),
+		SMTPPort:        getEnvInt("SMTP_PORT", 587),
+		SMTPUsername:    os.Getenv("SMTP_USERNAME"),
+		SMTPPassword:    os.Getenv("SMTP_PASSWORD"),
+		SMTPFromAddress: os.Getenv("SMTP_FROM_ADDRESS"),
+		AppBaseURL:      strings.TrimSuffix(getEnv("APP_BASE_URL", "http://localhost:4321"), "/"),
 	}
 
 	if cfg.DatabaseURL == "" {
