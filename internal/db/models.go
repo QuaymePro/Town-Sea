@@ -52,6 +52,9 @@ type NotificationOutbox struct {
 	Payload         json.RawMessage `json:"payload"`
 	Status          string          `json:"status"`
 	CreatedAt       time.Time       `json:"created_at"`
+	// Stage-07: bounded retries across ticker passes; >=3 attempts -> failed, never re-picked.
+	Attempts        int32        `json:"attempts"`
+	LastAttemptedAt sql.NullTime `json:"last_attempted_at"`
 }
 
 // Stage-02: property aggregate; structured columns for core fields, features JSONB for variable attributes.
