@@ -1,0 +1,5 @@
+# Normalize line endings so local (Windows) checks match CI (Linux):
+# Go files always check out with LF, which is what gofmt expects.
+*.go text eol=lf
+*.sql text eol=lf
+*.astro text eol=lf
