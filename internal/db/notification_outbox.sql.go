@@ -8,6 +8,7 @@ package db
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -26,16 +27,25 @@ type CreateOutboxEntryParams struct {
 	Payload         json.RawMessage `json:"payload"`
 }
 
+type CreateOutboxEntryRow struct {
+	ID              uuid.UUID       `json:"id"`
+	RecipientUserID uuid.UUID       `json:"recipient_user_id"`
+	EventType       string          `json:"event_type"`
+	Payload         json.RawMessage `json:"payload"`
+	Status          string          `json:"status"`
+	CreatedAt       time.Time       `json:"created_at"`
+}
+
 // Stage-04: outbox write-side only. No list/get queries exist on purpose —
 // nothing reads or processes this table yet.
-func (q *Queries) CreateOutboxEntry(ctx context.Context, arg CreateOutboxEntryParams) (NotificationOutbox, error) {
+func (q *Queries) CreateOutboxEntry(ctx context.Context, arg CreateOutboxEntryParams) (CreateOutboxEntryRow, error) {
 	row := q.db.QueryRowContext(ctx, createOutboxEntry,
 		arg.ID,
 		arg.RecipientUserID,
 		arg.EventType,
 		arg.Payload,
 	)
-	var i NotificationOutbox
+	var i CreateOutboxEntryRow
 	err := row.Scan(
 		&i.ID,
 		&i.RecipientUserID,
