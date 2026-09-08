@@ -4,7 +4,8 @@ package server
 import (
 	"context"
 	"database/sql"
-	"log"
+	"log/slog"
+	"os"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -16,6 +17,7 @@ import (
 	"github.com/townandsea/townandsea/internal/health"
 	"github.com/townandsea/townandsea/internal/lead"
 	"github.com/townandsea/townandsea/internal/notify"
+	"github.com/townandsea/townandsea/internal/observe"
 	"github.com/townandsea/townandsea/internal/property"
 	"github.com/townandsea/townandsea/internal/ratelimit"
 	"github.com/townandsea/townandsea/internal/storage"
@@ -41,6 +43,8 @@ func New(cfg *config.Config) (*Server, error) {
 // It refuses to configure (let alone listen) when production cookie safety
 // fails — callers (main) treat a non-nil error as fatal startup.
 func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
+	observe.Init(cfg.Environment)
+	observe.InitSentry(os.Getenv("SENTRY_DSN"), cfg.Environment)
 	if err := auth.CheckCookieSafety(cfg.Environment, auth.CookieSecureForEnv); err != nil {
 		return nil, err
 	}
@@ -48,9 +52,11 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 	e := echo.New()
 	e.HideBanner = true
 
-	// Middleware
+	// Middleware (order matters: request ID first so the access log line
+	// and every downstream error log share one ID; recover reports panics).
+	e.Use(observe.RequestIDMiddleware())
 	e.Use(middleware.Logger())
-	e.Use(middleware.Recover())
+	e.Use(observe.Recover())
 	e.Use(middleware.Secure())
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     []string{"http://localhost:4321", "http://localhost:3000"},
@@ -72,7 +78,7 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		var err error
 		sqlDB, err = sql.Open("postgres", cfg.DatabaseURL)
 		if err != nil {
-			log.Printf("server: opening database: %v (API routes disabled)", err)
+			slog.Warn("server: opening database failed, API routes disabled", "error", err.Error())
 		} else {
 			q = db.New(sqlDB)
 		}
@@ -160,7 +166,7 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 // off. Returned processor may be nil (SMTP unconfigured).
 func startNotifier(q *db.Queries, cfg *config.Config) *notify.Processor {
 	if cfg.SMTPHost == "" {
-		log.Printf("server: notifications disabled (SMTP_HOST not set)")
+		slog.Info("server: notifications disabled (SMTP_HOST not set)")
 		return nil
 	}
 	sender := notify.NewSMTP(notify.SMTPConfig{
@@ -170,9 +176,9 @@ func startNotifier(q *db.Queries, cfg *config.Config) *notify.Processor {
 		Password: cfg.SMTPPassword,
 		From:     cfg.SMTPFromAddress,
 	})
-	proc := notify.NewProcessor(q, sender, cfg.AppBaseURL, log.Default())
+	proc := notify.NewProcessor(q, sender, cfg.AppBaseURL, slog.Default())
 	proc.Start(context.Background())
-	log.Printf("server: notification processor started (every %s)", notify.DefaultInterval)
+	slog.Info("server: notification processor started", "interval", notify.DefaultInterval.String())
 	return proc
 }
 
@@ -193,7 +199,7 @@ func newStorageFromConfig(cfg *config.Config) storage.Storage {
 		PublicURL: cfg.StoragePublicURL,
 	})
 	if err != nil {
-		log.Printf("server: storage disabled: %v", err)
+		slog.Warn("server: storage disabled", "error", err.Error())
 		return storage.Disabled{}
 	}
 	return s3c
@@ -211,10 +217,11 @@ func (s *Server) Start() error {
 
 // Shutdown gracefully shuts down the server, stopping the notification
 // processor first (Stage-00 graceful pattern reused: caller supplies the
-// timeout context).
+// timeout context). Buffered Sentry events get a bounded flush window.
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.notifyProc != nil {
 		s.notifyProc.Stop()
 	}
+	observe.FlushOnShutdown()
 	return s.echo.Shutdown(ctx)
 }

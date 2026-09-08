@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,14 +31,14 @@ func main() {
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
 	go func() {
-		log.Printf("starting server on %s", cfg.ListenAddr)
+		slog.Info("starting server", "addr", cfg.ListenAddr)
 		if err := srv.Start(); err != nil {
 			log.Fatalf("server: %v", err)
 		}
 	}()
 
 	<-quit
-	log.Println("shutting down...")
+	slog.Info("shutting down...")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -46,5 +47,5 @@ func main() {
 		log.Fatalf("shutdown: %v", err)
 	}
 
-	log.Println("server stopped")
+	slog.Info("server stopped")
 }
