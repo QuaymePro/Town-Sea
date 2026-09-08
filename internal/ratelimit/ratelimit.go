@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+
+	"github.com/townandsea/townandsea/internal/observe"
 )
 
 // ErrBody matches the existing {"error": ...} response shape used by the
@@ -117,7 +119,7 @@ func Middleware(l *Limiter) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if !l.Allow(ClientIP(c)) {
-				return c.JSON(http.StatusTooManyRequests, map[string]string{"error": errBody})
+				return observe.RespondError(c, http.StatusTooManyRequests, errBody, nil)
 			}
 			return next(c)
 		}
