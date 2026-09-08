@@ -11,6 +11,7 @@ import (
 
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/observe"
 )
 
 type Handler struct {
@@ -82,29 +83,29 @@ func isValidEmail(email string) bool {
 func (h *Handler) Register(c echo.Context) error {
 	var req registerRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 	req.Name = strings.TrimSpace(req.Name)
 
 	if !isValidEmail(req.Email) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "valid email is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "valid email is required", nil)
 	}
 	if req.Name == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "name is required", nil)
 	}
 	if len(req.Password) < 8 {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "password must be at least 8 characters"})
+		return observe.RespondError(c, http.StatusBadRequest, "password must be at least 8 characters", nil)
 	}
 
 	hash, err := HashPassword(req.Password)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 
 	id, err := uuid.NewV7()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 
 	user, err := h.q.CreateUser(c.Request().Context(), db.CreateUserParams{
@@ -116,9 +117,9 @@ func (h *Handler) Register(c echo.Context) error {
 	})
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(strings.ToLower(err.Error()), "unique") {
-			return c.JSON(http.StatusConflict, map[string]string{"error": "email already registered"})
+			return observe.RespondError(c, http.StatusConflict, "email already registered", err)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to create user", err)
 	}
 
 	// Auto-login: create session and set cookie
@@ -145,30 +146,30 @@ func (h *Handler) Register(c echo.Context) error {
 func (h *Handler) Login(c echo.Context) error {
 	var req loginRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 
 	if req.Email == "" || req.Password == "" {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		return observe.RespondError(c, http.StatusUnauthorized, "invalid credentials", nil)
 	}
 
 	user, err := h.q.GetUserByEmail(c.Request().Context(), req.Email)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+			return observe.RespondError(c, http.StatusUnauthorized, "invalid credentials", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 
 	ok, err := VerifyPassword(req.Password, user.PasswordHash)
 	if err != nil || !ok {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		return observe.RespondError(c, http.StatusUnauthorized, "invalid credentials", err)
 	}
 
 	token, err := GenerateToken()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	tokenHash := HashToken(token)
 	_, err = h.q.CreateSession(c.Request().Context(), db.CreateSessionParams{
@@ -177,7 +178,7 @@ func (h *Handler) Login(c echo.Context) error {
 		ExpiresAt: time.Now().Add(SessionDuration),
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to create session"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to create session", err)
 	}
 	SetSessionCookie(c, token, CookieSecureForEnv(h.cfg.Environment))
 
@@ -199,7 +200,7 @@ func (h *Handler) Logout(c echo.Context) error {
 func (h *Handler) Me(c echo.Context) error {
 	u := CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"user": u})
 }
@@ -208,32 +209,32 @@ func (h *Handler) Me(c echo.Context) error {
 func (h *Handler) AdminCreateUser(c echo.Context) error {
 	var req createUserRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 	req.Name = strings.TrimSpace(req.Name)
 	req.Role = strings.TrimSpace(strings.ToLower(req.Role))
 
 	if !isValidEmail(req.Email) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "valid email is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "valid email is required", nil)
 	}
 	if req.Name == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "name is required", nil)
 	}
 	if len(req.Password) < 8 {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "password must be at least 8 characters"})
+		return observe.RespondError(c, http.StatusBadRequest, "password must be at least 8 characters", nil)
 	}
 	if !isValidRole(req.Role) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "role must be one of: admin, agent, client"})
+		return observe.RespondError(c, http.StatusBadRequest, "role must be one of: admin, agent, client", nil)
 	}
 
 	hash, err := HashPassword(req.Password)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	user, err := h.q.CreateUser(c.Request().Context(), db.CreateUserParams{
 		ID:           id,
@@ -244,9 +245,9 @@ func (h *Handler) AdminCreateUser(c echo.Context) error {
 	})
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "duplicate") || strings.Contains(strings.ToLower(err.Error()), "unique") {
-			return c.JSON(http.StatusConflict, map[string]string{"error": "email already registered"})
+			return observe.RespondError(c, http.StatusConflict, "email already registered", err)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to create user"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to create user", err)
 	}
 	return c.JSON(http.StatusCreated, toUserResponse(user))
 }

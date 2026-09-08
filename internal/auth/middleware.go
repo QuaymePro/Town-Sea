@@ -10,6 +10,7 @@ import (
 
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/observe"
 )
 
 const ContextUserKey = "auth_user"
@@ -82,12 +83,23 @@ func CurrentUser(c echo.Context) *AuthUser {
 	return nil
 }
 
+// GetAuthID exposes just the user ID for logging context. It exists so the
+// observe package (which auth does not import, to avoid a dependency cycle)
+// can attach user_id to error logs via interface assertion. Additively defined;
+// no existing behavior changes.
+func (u *AuthUser) GetAuthID() string {
+	if u == nil {
+		return ""
+	}
+	return u.ID
+}
+
 // RequireAuth middleware rejects requests with no valid session (401).
 func RequireAuth() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if CurrentUser(c) == nil {
-				return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+				return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 			}
 			return next(c)
 		}
@@ -105,10 +117,10 @@ func RequireRole(allowed ...string) echo.MiddlewareFunc {
 		return func(c echo.Context) error {
 			u := CurrentUser(c)
 			if u == nil {
-				return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+				return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 			}
 			if !allowedSet[strings.ToLower(u.Role)] {
-				return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 			}
 			return next(c)
 		}
