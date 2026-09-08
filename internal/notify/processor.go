@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"log"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -31,7 +31,7 @@ type Processor struct {
 	batch       int32
 	maxAttempts int32
 	appBaseURL  string
-	log         *log.Logger
+	log         *slog.Logger
 
 	mu      sync.Mutex
 	cancel  context.CancelFunc
@@ -40,9 +40,9 @@ type Processor struct {
 
 // NewProcessor builds a Processor with defaults (interval/batch/attempts
 // overridable for tests via the exported fields pattern below).
-func NewProcessor(q *db.Queries, sender Sender, appBaseURL string, logger *log.Logger) *Processor {
+func NewProcessor(q *db.Queries, sender Sender, appBaseURL string, logger *slog.Logger) *Processor {
 	if logger == nil {
-		logger = log.Default()
+		logger = slog.Default()
 	}
 	return &Processor{
 		q: q, sender: sender,
@@ -106,7 +106,7 @@ func (p *Processor) loop(ctx context.Context) {
 func (p *Processor) processOnce(ctx context.Context) {
 	rows, err := p.q.ListPendingOutbox(ctx, p.batch)
 	if err != nil {
-		p.log.Printf("notify: list pending: %v", err)
+		p.log.Error("notify: list pending", "error", err.Error())
 		return
 	}
 	for _, row := range rows {
@@ -121,18 +121,18 @@ func (p *Processor) processRow(ctx context.Context, row db.NotificationOutbox) {
 		if err == sql.ErrNoRows {
 			return // lost a race with another pass; someone else has it
 		}
-		p.log.Printf("notify: claim %s: %v", row.ID, err)
+		p.log.Error("notify: claim failed", "row_id", row.ID.String(), "error", err.Error())
 		return
 	}
 	// Isolation: a panicking send must not kill the loop or the server.
 	defer func() {
 		if r := recover(); r != nil {
-			p.log.Printf("notify: panic on %s: %v", row.ID, r)
+			p.log.Error("notify: panic isolated", "row_id", row.ID.String(), "panic", r)
 			p.settle(ctx, claimed, false)
 		}
 	}()
 	if err := p.sendClaimed(ctx, claimed); err != nil {
-		p.log.Printf("notify: send %s: %v", row.ID, err)
+		p.log.Error("notify: send failed", "row_id", row.ID.String(), "error", err.Error())
 		p.settle(ctx, claimed, false)
 		return
 	}
@@ -146,18 +146,18 @@ func (p *Processor) processRow(ctx context.Context, row db.NotificationOutbox) {
 func (p *Processor) settle(ctx context.Context, claimed db.NotificationOutbox, ok bool) {
 	if ok {
 		if err := p.q.MarkOutboxSent(ctx, claimed.ID); err != nil {
-			p.log.Printf("notify: mark sent %s: %v", claimed.ID, err)
+			p.log.Error("notify: mark sent failed", "row_id", claimed.ID.String(), "error", err.Error())
 		}
 		return
 	}
 	if claimed.Attempts >= p.maxAttempts {
 		if err := p.q.MarkOutboxFailed(ctx, claimed.ID); err != nil {
-			p.log.Printf("notify: mark failed %s: %v", claimed.ID, err)
+			p.log.Error("notify: mark failed failed", "row_id", claimed.ID.String(), "error", err.Error())
 		}
 		return
 	}
 	if err := p.q.RequeueOutboxEntry(ctx, claimed.ID); err != nil {
-		p.log.Printf("notify: requeue %s: %v", claimed.ID, err)
+		p.log.Error("notify: requeue failed", "row_id", claimed.ID.String(), "error", err.Error())
 	}
 }
 

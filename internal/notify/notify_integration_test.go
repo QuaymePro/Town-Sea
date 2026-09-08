@@ -7,7 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,7 +104,7 @@ func TestProcessorSendsPendingRow(t *testing.T) {
 	_, _, _, _, rowID := seedOutboxRow(t, sqlDB, q)
 
 	fake := NewFake()
-	p := NewProcessor(q, fake, "http://localhost:4321", log.Default())
+	p := NewProcessor(q, fake, "http://localhost:4321", slog.Default())
 	p.processOnce(context.Background())
 
 	if status, attempts := rowStatus(t, sqlDB, rowID); status != "sent" || attempts != 1 {
@@ -131,7 +131,7 @@ func TestProcessorRetryExhaustionStaysFailed(t *testing.T) {
 
 	fake := NewFake()
 	fake.FailNext["agent@example.com"] = 100 // always fail
-	p := NewProcessor(q, fake, "http://x", log.Default())
+	p := NewProcessor(q, fake, "http://x", slog.Default())
 
 	// Three passes: pending -> pending -> failed.
 	for i := 0; i < 3; i++ {
@@ -157,7 +157,7 @@ func TestProcessorPanicIsolation(t *testing.T) {
 
 	fake := NewFake()
 	fake.PanicOn["agent@example.com"] = true
-	p := NewProcessor(q, fake, "http://x", log.Default())
+	p := NewProcessor(q, fake, "http://x", slog.Default())
 
 	func() {
 		defer func() {
@@ -185,7 +185,7 @@ func TestProcessorUnknownEventFailsFast(t *testing.T) {
 	_, _ = sqlDB.Exec(`INSERT INTO notification_outbox (id, recipient_user_id, event_type, payload, status) VALUES ($1,$2,'bogus',$3,'pending')`, rowID, agentID, `{"lead_id":"`+leadID.String()+`"}`)
 
 	fake := NewFake()
-	p := NewProcessor(q, fake, "http://x", log.Default())
+	p := NewProcessor(q, fake, "http://x", slog.Default())
 	// Attempts=0 + unknown template: first pass requeues or fails?
 	// Render error is a failure like any other: attempts(1) < 3 → pending.
 	p.processOnce(ctx)
@@ -203,7 +203,7 @@ func TestProcessorStartStop(t *testing.T) {
 	_, q, cleanup := openTestDB(t)
 	defer cleanup()
 	fake := NewFake()
-	p := NewProcessor(q, fake, "http://x", log.Default())
+	p := NewProcessor(q, fake, "http://x", slog.Default())
 	p.SetTestTimings(50*time.Millisecond, 10, 3)
 	done := make(chan struct{})
 	go func() {
@@ -260,7 +260,7 @@ func TestEndToEndInquiryToEmail(t *testing.T) {
 
 	// Processor delivers it.
 	fake := NewFake()
-	p := NewProcessor(q, fake, "http://localhost:4321", log.Default())
+	p := NewProcessor(q, fake, "http://localhost:4321", slog.Default())
 	p.processOnce(ctx)
 
 	var status string

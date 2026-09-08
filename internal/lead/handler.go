@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,6 +15,7 @@ import (
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/observe"
 )
 
 // Handler serves lead/inquiry submission and management. Visibility uses the
@@ -128,43 +129,43 @@ func mergeValues(l db.Lead, name, phone string, assignAgent *uuid.UUID) (string,
 func (h *Handler) CreateInquiry(c echo.Context) error {
 	var req inquiryRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Email = strings.TrimSpace(req.Email)
 	req.Message = strings.TrimSpace(req.Message)
 	if req.Name == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "name is required", nil)
 	}
 	if !isValidEmail(req.Email) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "valid email is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "valid email is required", nil)
 	}
 	if req.Message == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "message is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "message is required", nil)
 	}
 	propID, err := uuid.Parse(strings.TrimSpace(req.PropertyID))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "valid property_id is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "valid property_id is required", err)
 	}
 	prop, err := h.q.GetPropertyByID(c.Request().Context(), propID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+			return observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if prop.Status != "published" {
-		return c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+		return observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 	}
 
 	ctx := c.Request().Context()
 	lead, err := h.findOrCreateLead(ctx, req.Name, req.Email, req.Phone, "property_inquiry", &prop.AgentID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record inquiry"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to record inquiry", err)
 	}
 	inqID, err := uuid.NewV7()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	inq, err := h.q.CreateInquiry(ctx, db.CreateInquiryParams{
 		ID: inqID, LeadID: lead.ID,
@@ -172,7 +173,7 @@ func (h *Handler) CreateInquiry(c echo.Context) error {
 		Message:    req.Message,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record inquiry"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to record inquiry", err)
 	}
 	// Stage-04 outbox hook: notify the listing agent. Recipient is always the
 	// property's agent (who must act on the inquiry), regardless of the lead's
@@ -196,12 +197,12 @@ func (h *Handler) notifyNewInquiry(ctx context.Context, recipient uuid.UUID, lea
 		"lead_email":  lead.Email,
 	})
 	if err != nil {
-		log.Printf("outbox: marshal payload: %v", err)
+		slog.Error("outbox: marshal payload failed", "error", err.Error())
 		return
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		log.Printf("outbox: new id: %v", err)
+		slog.Error("outbox: id generation failed", "error", err.Error())
 		return
 	}
 	if _, err := h.q.CreateOutboxEntry(ctx, db.CreateOutboxEntryParams{
@@ -210,7 +211,7 @@ func (h *Handler) notifyNewInquiry(ctx context.Context, recipient uuid.UUID, lea
 		EventType:       "new_inquiry",
 		Payload:         payload,
 	}); err != nil {
-		log.Printf("outbox: insert: %v", err)
+		slog.Error("outbox: insert failed", "error", err.Error())
 	}
 }
 
@@ -222,27 +223,27 @@ func (h *Handler) notifyNewInquiry(ctx context.Context, recipient uuid.UUID, lea
 func (h *Handler) CreateContact(c echo.Context) error {
 	var req contactRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Email = strings.TrimSpace(req.Email)
 	req.Message = strings.TrimSpace(req.Message)
 	if req.Name == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "name is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "name is required", nil)
 	}
 	if !isValidEmail(req.Email) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "valid email is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "valid email is required", nil)
 	}
 	if req.Message == "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "message is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "message is required", nil)
 	}
 	lead, err := h.findOrCreateLead(c.Request().Context(), req.Name, req.Email, req.Phone, "contact_us", nil)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record contact"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to record contact", err)
 	}
 	inqID, err := uuid.NewV7()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	inq, err := h.q.CreateInquiry(c.Request().Context(), db.CreateInquiryParams{
 		ID: inqID, LeadID: lead.ID,
@@ -250,7 +251,7 @@ func (h *Handler) CreateContact(c echo.Context) error {
 		Message:    req.Message,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record contact"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to record contact", err)
 	}
 	return c.JSON(http.StatusCreated, map[string]string{
 		"lead_id": lead.ID.String(), "inquiry_id": inq.ID.String(),
@@ -275,7 +276,7 @@ func (h *Handler) propertyTitle(ctx context.Context, id uuid.NullUUID) string {
 func (h *Handler) List(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	limit, offset := paging(c)
 	var rows []db.Lead
@@ -285,14 +286,14 @@ func (h *Handler) List(c echo.Context) error {
 	} else {
 		uid, perr := uuid.Parse(u.ID)
 		if perr != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			return observe.RespondError(c, http.StatusInternalServerError, "internal error", perr)
 		}
 		rows, err = h.q.ListLeadsForAgent(c.Request().Context(), db.ListLeadsForAgentParams{
 			AgentID: uuid.NullUUID{UUID: uid, Valid: true}, Limit: limit, Offset: offset,
 		})
 	}
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]leadResponse, 0, len(rows))
 	for _, l := range rows {
@@ -321,26 +322,26 @@ func paging(c echo.Context) (int32, int32) {
 func (h *Handler) Get(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid lead id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid lead id", err)
 	}
 	ctx := c.Request().Context()
 	l, err := h.q.GetLeadByID(ctx, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "lead not found"})
+			return observe.RespondError(c, http.StatusNotFound, "lead not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if !canSeeLead(u, l) {
-		return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 	}
 	inquiries, err := h.q.ListInquiriesForLead(ctx, l.ID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	resp := leadDetailResponse{leadResponse: toLeadResponse(l)}
 	resp.Inquiries = make([]inquiryResponse, 0, len(inquiries))
@@ -357,38 +358,38 @@ func (h *Handler) Get(c echo.Context) error {
 func (h *Handler) Patch(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid lead id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid lead id", err)
 	}
 	var req patchRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	l, err := h.q.GetLeadByID(c.Request().Context(), id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "lead not found"})
+			return observe.RespondError(c, http.StatusNotFound, "lead not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if !canSeeLead(u, l) {
-		return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 	}
 	newStatus := l.Status
 	if req.Status != nil {
 		s := strings.ToLower(strings.TrimSpace(*req.Status))
 		if !validStatuses[s] {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "status must be one of: new, contacted, qualified, closed"})
+			return observe.RespondError(c, http.StatusBadRequest, "status must be one of: new, contacted, qualified, closed", nil)
 		}
 		newStatus = s
 	}
 	newAgent := l.AgentID
 	if req.AgentID != nil {
 		if !isAdmin(u) {
-			return c.JSON(http.StatusForbidden, map[string]string{"error": "only admin can reassign leads"})
+			return observe.RespondError(c, http.StatusForbidden, "only admin can reassign leads", nil)
 		}
 		raw := strings.TrimSpace(*req.AgentID)
 		if raw == "" {
@@ -396,18 +397,18 @@ func (h *Handler) Patch(c echo.Context) error {
 		} else {
 			aid, err := uuid.Parse(raw)
 			if err != nil {
-				return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid agent_id"})
+				return observe.RespondError(c, http.StatusBadRequest, "invalid agent_id", err)
 			}
 			var target db.User
 			target, err = h.q.GetUserByID(c.Request().Context(), aid)
 			if err != nil {
 				if err == sql.ErrNoRows {
-					return c.JSON(http.StatusBadRequest, map[string]string{"error": "agent user not found"})
+					return observe.RespondError(c, http.StatusBadRequest, "agent user not found", nil)
 				}
-				return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+				return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 			}
 			if strings.ToLower(target.Role) != "agent" && strings.ToLower(target.Role) != "admin" {
-				return c.JSON(http.StatusBadRequest, map[string]string{"error": "lead can only be assigned to an agent or admin user"})
+				return observe.RespondError(c, http.StatusBadRequest, "lead can only be assigned to an agent or admin user", nil)
 			}
 			newAgent = uuid.NullUUID{UUID: aid, Valid: true}
 		}
@@ -416,7 +417,7 @@ func (h *Handler) Patch(c echo.Context) error {
 		ID: l.ID, Name: l.Name, Phone: l.Phone, Status: newStatus, AgentID: newAgent,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to update lead"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to update lead", err)
 	}
 	return c.JSON(http.StatusOK, toLeadResponse(updated))
 }
@@ -427,26 +428,26 @@ func (h *Handler) Patch(c echo.Context) error {
 func (h *Handler) GetInquiry(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid inquiry id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid inquiry id", err)
 	}
 	ctx := c.Request().Context()
 	inq, err := h.q.GetInquiryByID(ctx, id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "inquiry not found"})
+			return observe.RespondError(c, http.StatusNotFound, "inquiry not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	l, err := h.q.GetLeadByID(ctx, inq.LeadID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if !canSeeLead(u, l) {
-		return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 	}
 	return c.JSON(http.StatusOK, toInquiryResponse(inq, h.propertyTitle(ctx, inq.PropertyID)))
 }
