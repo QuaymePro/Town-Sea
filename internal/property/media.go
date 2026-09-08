@@ -9,7 +9,7 @@ import (
 	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"log"
+	"log/slog"
 	"net/http"
 
 	"github.com/disintegration/imaging"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/observe"
 	"github.com/townandsea/townandsea/internal/storage"
 )
 
@@ -99,7 +100,7 @@ func mediaKeys(propertyID, mediaID uuid.UUID, ext string) (orig, thumb string) {
 func (h *Handler) UploadMedia(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	propID, prop, ok := h.ownedProperty(c, u)
 	if !ok {
@@ -107,25 +108,25 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 	}
 	_ = prop
 	if _, disabled := h.storage.(storage.Disabled); disabled {
-		return c.JSON(http.StatusNotImplemented, map[string]string{"error": "photo upload is not configured on this server"})
+		return observe.RespondError(c, http.StatusNotImplemented, "photo upload is not configured on this server", nil)
 	}
 
 	count, err := h.q.CountMediaForProperty(c.Request().Context(), propID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if count >= MaxPhotosPerProperty {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "photo limit reached for this property"})
+		return observe.RespondError(c, http.StatusBadRequest, "photo limit reached for this property", nil)
 	}
 
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, MaxUploadBytes+1024)
 	fh, err := c.FormFile("photo")
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "photo file is required"})
+		return observe.RespondError(c, http.StatusBadRequest, "photo file is required", err)
 	}
 	f, err := fh.Open()
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "cannot read photo file"})
+		return observe.RespondError(c, http.StatusBadRequest, "cannot read photo file", err)
 	}
 	defer f.Close()
 	// Belt and suspenders: MaxBytesReader bounds the stream, ReadAll is capped.
@@ -135,7 +136,7 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 		n, rerr := f.Read(buf)
 		data = append(data, buf[:n]...)
 		if len(data) > MaxUploadBytes {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "photo exceeds maximum size"})
+			return observe.RespondError(c, http.StatusBadRequest, "photo exceeds maximum size", nil)
 		}
 		if rerr != nil {
 			break
@@ -144,42 +145,42 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 
 	contentType, ext, ok := sniffType(data)
 	if !ok {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "unsupported image type (jpeg, png, webp only)"})
+		return observe.RespondError(c, http.StatusBadRequest, "unsupported image type (jpeg, png, webp only)", nil)
 	}
 	img, err := decodeImage(data)
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "file is not a readable image"})
+		return observe.RespondError(c, http.StatusBadRequest, "file is not a readable image", err)
 	}
 
 	thumb := imaging.Resize(img, ThumbWidthPx, 0, imaging.Lanczos)
 	var thumbBuf bytes.Buffer
 	if err := imaging.Encode(&thumbBuf, thumb, imaging.JPEG, imaging.JPEGQuality(80)); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to process image"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to process image", err)
 	}
 
 	mediaID, err := uuid.NewV7()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	origKey, thumbKey := mediaKeys(propID, mediaID, ext)
 	ctx := c.Request().Context()
 
 	if _, err := h.storage.Put(ctx, origKey, bytes.NewReader(data), contentType); err != nil {
 		if errors.Is(err, storage.ErrDisabled) {
-			return c.JSON(http.StatusNotImplemented, map[string]string{"error": "photo upload is not configured on this server"})
+			return observe.RespondError(c, http.StatusNotImplemented, "photo upload is not configured on this server", err)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to store photo"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to store photo", err)
 	}
 	if _, err := h.storage.Put(ctx, thumbKey, &thumbBuf, "image/jpeg"); err != nil {
 		h.compensate(ctx, origKey) // no orphaned original
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to store thumbnail"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to store thumbnail", err)
 	}
 
 	var pos int32
 	maxPos, err := h.q.MaxMediaPosition(ctx, propID)
 	if err != nil {
 		h.compensate(ctx, origKey, thumbKey)
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	pos = int32(maxPos) + 1
 
@@ -189,7 +190,7 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 	})
 	if err != nil {
 		h.compensate(ctx, origKey, thumbKey)
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to record photo"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to record photo", err)
 	}
 	return c.JSON(http.StatusCreated, toMediaResponse(m, h.storage.URL))
 }
@@ -199,7 +200,7 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 func (h *Handler) compensate(ctx context.Context, keys ...string) {
 	for _, k := range keys {
 		if err := h.storage.Delete(ctx, k); err != nil {
-			log.Printf("media: compensate delete %s: %v", k, err)
+			slog.Warn("media: compensate delete failed", "key", k, "error", err.Error())
 		}
 	}
 }
@@ -211,20 +212,20 @@ func (h *Handler) ownedProperty(c echo.Context, u *auth.AuthUser) (uuid.UUID, db
 	var zero db.Property
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		_ = c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid property id"})
+		_ = observe.RespondError(c, http.StatusBadRequest, "invalid property id", err)
 		return uuid.Nil, zero, false
 	}
 	p, err := h.q.GetPropertyByID(c.Request().Context(), id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+			_ = observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 		} else {
-			_ = c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			_ = observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 		}
 		return uuid.Nil, zero, false
 	}
 	if !isOwnerOrAdmin(u, p.AgentID) {
-		_ = c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+		_ = observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 		return uuid.Nil, zero, false
 	}
 	return id, p, true
@@ -237,26 +238,26 @@ func (h *Handler) visibleProperty(c echo.Context) (db.Property, bool) {
 	var zero db.Property
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		_ = c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid property id"})
+		_ = observe.RespondError(c, http.StatusBadRequest, "invalid property id", err)
 		return zero, false
 	}
 	p, err := h.q.GetPropertyByID(c.Request().Context(), id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			_ = c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+			_ = observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 		} else {
-			_ = c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			_ = observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 		}
 		return zero, false
 	}
 	if p.Status != "published" {
 		u := auth.CurrentUser(c)
 		if u == nil {
-			_ = c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+			_ = observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 			return zero, false
 		}
 		if !isOwnerOrAdmin(u, p.AgentID) {
-			_ = c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+			_ = observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 			return zero, false
 		}
 	}
@@ -271,7 +272,7 @@ func (h *Handler) ListMedia(c echo.Context) error {
 	}
 	rows, err := h.q.ListMediaForProperty(c.Request().Context(), p.ID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]mediaResponse, 0, len(rows))
 	for _, m := range rows {
@@ -290,7 +291,7 @@ type reorderRequest struct {
 func (h *Handler) ReorderMedia(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	propID, _, ok := h.ownedProperty(c, u)
 	if !ok {
@@ -298,14 +299,14 @@ func (h *Handler) ReorderMedia(c echo.Context) error {
 	}
 	var req reorderRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	rows, err := h.q.ListMediaForProperty(c.Request().Context(), propID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if len(req.Order) != len(rows) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "order must contain exactly the property's current photo ids"})
+		return observe.RespondError(c, http.StatusBadRequest, "order must contain exactly the property's current photo ids", nil)
 	}
 	known := make(map[string]bool, len(rows))
 	for _, m := range rows {
@@ -314,7 +315,7 @@ func (h *Handler) ReorderMedia(c echo.Context) error {
 	seen := make(map[string]bool, len(req.Order))
 	for _, id := range req.Order {
 		if !known[id] || seen[id] {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "order must contain exactly the property's current photo ids"})
+			return observe.RespondError(c, http.StatusBadRequest, "order must contain exactly the property's current photo ids", nil)
 		}
 		seen[id] = true
 	}
@@ -324,12 +325,12 @@ func (h *Handler) ReorderMedia(c echo.Context) error {
 		if err := h.q.UpdateMediaPosition(ctx, db.UpdateMediaPositionParams{
 			ID: mid, Position: int32(pos),
 		}); err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to reorder photos"})
+			return observe.RespondError(c, http.StatusInternalServerError, "failed to reorder photos", err)
 		}
 	}
 	updated, err := h.q.ListMediaForProperty(ctx, propID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]mediaResponse, 0, len(updated))
 	for _, m := range updated {
@@ -344,7 +345,7 @@ func (h *Handler) ReorderMedia(c echo.Context) error {
 func (h *Handler) DeleteMedia(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	propID, _, ok := h.ownedProperty(c, u)
 	if !ok {
@@ -352,27 +353,27 @@ func (h *Handler) DeleteMedia(c echo.Context) error {
 	}
 	mediaID, err := uuid.Parse(c.Param("media_id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid media id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid media id", err)
 	}
 	ctx := c.Request().Context()
 	m, err := h.q.GetMediaByID(ctx, mediaID)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "photo not found"})
+			return observe.RespondError(c, http.StatusNotFound, "photo not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if m.PropertyID != propID {
-		return c.JSON(http.StatusNotFound, map[string]string{"error": "photo not found"})
+		return observe.RespondError(c, http.StatusNotFound, "photo not found", nil)
 	}
 	if err := h.storage.Delete(ctx, m.StorageKey); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete stored photo"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to delete stored photo", err)
 	}
 	if err := h.storage.Delete(ctx, m.ThumbnailKey); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete stored thumbnail"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to delete stored thumbnail", err)
 	}
 	if err := h.q.DeleteMedia(ctx, mediaID); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete photo"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to delete photo", err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "photo deleted"})
 }

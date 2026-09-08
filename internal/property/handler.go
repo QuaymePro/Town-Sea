@@ -13,6 +13,7 @@ import (
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/observe"
 	"github.com/townandsea/townandsea/internal/storage"
 )
 
@@ -94,23 +95,23 @@ func isOwnerOrAdmin(u *auth.AuthUser, agentID uuid.UUID) bool {
 func (h *Handler) Create(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	var req createRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	status, msg := validateCreate(&req)
 	if msg != "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": msg})
+		return observe.RespondError(c, http.StatusBadRequest, msg, nil)
 	}
 	uid, err := uuid.Parse(u.ID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	features := req.Features
 	if len(features) == 0 {
@@ -132,7 +133,7 @@ func (h *Handler) Create(c echo.Context) error {
 		Features: features,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to create property"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to create property", err)
 	}
 	return c.JSON(http.StatusCreated, h.toResp(c, p))
 }
@@ -143,22 +144,22 @@ func (h *Handler) Create(c echo.Context) error {
 func (h *Handler) Get(c echo.Context) error {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid property id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid property id", err)
 	}
 	p, err := h.q.GetPropertyByID(c.Request().Context(), id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+			return observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if p.Status != "published" {
 		u := auth.CurrentUser(c)
 		if u == nil {
-			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+			return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 		}
 		if !isOwnerOrAdmin(u, p.AgentID) {
-			return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+			return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 		}
 	}
 	resp := h.toResp(c, p)
@@ -186,7 +187,7 @@ func (h *Handler) List(c echo.Context) error {
 		Limit: limit, Offset: offset,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]propertyResponse, 0, len(rows))
 	for _, p := range rows {
@@ -201,17 +202,17 @@ func (h *Handler) List(c echo.Context) error {
 func (h *Handler) Mine(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	uid, err := uuid.Parse(u.ID)
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	rows, err := h.q.ListPropertiesByAgent(c.Request().Context(), db.ListPropertiesByAgentParams{
 		AgentID: uid, Limit: 100, Offset: 0,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]propertyResponse, 0, len(rows))
 	for _, p := range rows {
@@ -225,29 +226,29 @@ func (h *Handler) Mine(c echo.Context) error {
 func (h *Handler) Update(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid property id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid property id", err)
 	}
 	existing, err := h.q.GetPropertyByID(c.Request().Context(), id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+			return observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if !isOwnerOrAdmin(u, existing.AgentID) {
-		return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 	}
 	var req createRequest
 	if err := c.Bind(&req); err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid request body", err)
 	}
 	status, msg := validateCreate(&req)
 	if msg != "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": msg})
+		return observe.RespondError(c, http.StatusBadRequest, msg, nil)
 	}
 	features := req.Features
 	if len(features) == 0 {
@@ -269,7 +270,7 @@ func (h *Handler) Update(c echo.Context) error {
 		Features: features,
 	})
 	if err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to update property"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to update property", err)
 	}
 	return c.JSON(http.StatusOK, h.toResp(c, updated))
 }
@@ -280,31 +281,31 @@ func (h *Handler) Update(c echo.Context) error {
 func (h *Handler) Delete(c echo.Context) error {
 	u := auth.CurrentUser(c)
 	if u == nil {
-		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		return observe.RespondError(c, http.StatusUnauthorized, "authentication required", nil)
 	}
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid property id"})
+		return observe.RespondError(c, http.StatusBadRequest, "invalid property id", err)
 	}
 	existing, err := h.q.GetPropertyByID(c.Request().Context(), id)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return c.JSON(http.StatusNotFound, map[string]string{"error": "property not found"})
+			return observe.RespondError(c, http.StatusNotFound, "property not found", nil)
 		}
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	if !isOwnerOrAdmin(u, existing.AgentID) {
-		return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return observe.RespondError(c, http.StatusForbidden, "forbidden", nil)
 	}
 	// Stage-06: explicitly clean up media storage objects BEFORE the DB
 	// delete. The FK CASCADE below clears rows but cannot reach cloud
 	// storage — without this, objects would silently orphan. Any cleanup
 	// failure aborts the whole deletion (no silent leaks).
 	if err := h.deletePropertyMedia(c.Request().Context(), id); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to clean up property photos"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to clean up property photos", err)
 	}
 	if err := h.q.DeleteProperty(c.Request().Context(), id); err != nil {
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to delete property"})
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to delete property", err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "property deleted"})
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4"
 
 	"github.com/townandsea/townandsea/internal/db"
+	"github.com/townandsea/townandsea/internal/observe"
 )
 
 // searchFilter holds validated search parameters. All filters combine with
@@ -213,7 +214,7 @@ func mapSearchRows(h *Handler, c echo.Context, rows interface{}) []propertyRespo
 func (h *Handler) Search(c echo.Context) error {
 	f, msg := parseSearch(c)
 	if msg != "" {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": msg})
+		return observe.RespondError(c, http.StatusBadRequest, msg, nil)
 	}
 	ctx := c.Request().Context()
 
@@ -227,7 +228,7 @@ func (h *Handler) Search(c echo.Context) error {
 			City: f.city, Keyword: f.keyword,
 		})
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 		}
 		out := make([]propertyResponse, 0, len(rows))
 		for _, r := range rows {
@@ -265,7 +266,7 @@ func (h *Handler) Search(c echo.Context) error {
 			City: f.city, Keyword: f.keyword,
 		})
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 		}
 		out = mapSearchRows(h, c, rows)
 	case "price_desc":
@@ -277,7 +278,7 @@ func (h *Handler) Search(c echo.Context) error {
 			City: f.city, Keyword: f.keyword,
 		})
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 		}
 		out = mapSearchRows(h, c, rows)
 	default:
@@ -289,7 +290,7 @@ func (h *Handler) Search(c echo.Context) error {
 			City: f.city, Keyword: f.keyword,
 		})
 		if err != nil {
-			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "internal error"})
+			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 		}
 		out = mapSearchRows(h, c, rows)
 	}
