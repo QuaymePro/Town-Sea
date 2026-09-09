@@ -17,6 +17,14 @@
 
 | Hash | Section | Description |
 |------|---------|-------------|
+| f552e34 | A | saved_searches schema, queries, sqlc model |
+| 29cb27d | B | saved-search CRUD, run, matches API with shared search path |
+| 0fe4c0e | C+D | alert processor, SendHTML digests, server wiring |
+| edeea66 | E–H | save modal with magic names, saved-searches dashboard |
+| ab316b2 | — | progress log, contract doc, dev seed script |
+
+Pushed `b1da617..ab316b2` to `origin/main`. Actions: uncheckable from here (no `gh` CLI; web fetch 404) — CI (`ci.yml`) will run on push; local suites replicate its gates (build, vet, gofmt, unit + integration tests, astro check/lint/build).
+|------|---------|-------------|
 
 ## Recheck (Section 1, real evidence)
 
