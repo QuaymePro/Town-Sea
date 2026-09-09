@@ -1,0 +1,200 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Saved Searches — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-semibold tracking-tight">Saved searches</h1>
+          <p class="mt-1 text-sm text-neutral-500">Email alerts when new matching properties are listed. Pause anytime.</p>
+        </div>
+        <a href="/properties" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">+ New search</a>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> to view your saved searches.
+      </div>
+
+      <div id="dash" class="hidden">
+        <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+        <div id="list" class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3"></div>
+        <div id="empty" class="hidden mt-6 rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-neutral-200">
+          <p class="text-lg font-semibold">No saved searches yet</p>
+          <p class="mt-1 text-sm text-neutral-500">Run a search, then hit “Save this search” to get alerts for new matches.</p>
+          <a href="/properties" class="mt-4 inline-block rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Browse properties</a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Delete confirm modal -->
+  <div id="del-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="del-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Delete saved search">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Delete this saved search?</h2>
+      <p id="del-name" class="mt-1 text-sm text-neutral-500"></p>
+      <p class="mt-2 text-sm text-neutral-500">Alerts stop immediately. This cannot be undone.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="del-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="del-confirm" type="button" class="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    import { getMe, listSavedSearches, updateSavedSearch, deleteSavedSearch, type SavedSearch } from '../../lib/api';
+    import { escapeHtml } from '../../lib/format';
+
+    const listEl = document.getElementById('list')!;
+    const emptyEl = document.getElementById('empty')!;
+    const errorEl = document.getElementById('error')!;
+    const delBg = document.getElementById('del-bg')!;
+    const delModal = document.getElementById('del-modal')!;
+    const delName = document.getElementById('del-name')!;
+    let all: SavedSearch[] = [];
+    let pendingDelete: string | null = null;
+
+    function relativeTime(iso: string | null): string {
+      if (!iso) return 'no alerts yet';
+      const ms = Date.now() - new Date(iso).getTime();
+      if (!Number.isFinite(ms) || ms < 0) return 'just now';
+      const mins = Math.floor(ms / 60000);
+      if (mins < 1) return 'just now';
+      if (mins < 60) return `${mins}m ago`;
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) return `${hours}h ago`;
+      const days = Math.floor(hours / 24);
+      return days === 1 ? '1 day ago' : `${days} days ago`;
+    }
+
+    function viewHref(s: SavedSearch): string {
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(s.filters || {})) {
+        if (v) q.set(k, v);
+      }
+      q.set('page', '1');
+      return `/properties?${q.toString()}`;
+    }
+
+    function render() {
+      listEl.innerHTML = '';
+      if (!all.length) emptyEl.classList.remove('hidden');
+      else emptyEl.classList.add('hidden');
+      for (const s of all) {
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200';
+        const badge = s.is_active
+          ? '<span class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Active</span>'
+          : '<span class="rounded-full bg-neutral-200 px-2 py-0.5 text-xs font-medium text-neutral-600">Paused</span>';
+        const fresh = s.new_matches > 0
+          ? `<span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">${s.new_matches} new</span>`
+          : '';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <h2 class="text-lg font-semibold" data-name>${escapeHtml(s.name)}</h2>
+            <div class="flex shrink-0 gap-1">${badge}${fresh}</div>
+          </div>
+          <p class="mt-1 text-sm text-neutral-500">${escapeHtml(s.filter_summary || '')}</p>
+          <p class="mt-1 text-xs text-neutral-400">Alerted: ${escapeHtml(relativeTime(s.last_alert_sent_at))}</p>
+          <div class="mt-3 flex flex-wrap gap-2 text-sm" data-actions>
+            <a href="${viewHref(s)}" class="rounded-lg bg-neutral-900 px-3 py-1.5 font-medium text-white hover:bg-neutral-800">View results</a>
+            <button data-act="edit" class="rounded-lg border border-neutral-300 px-3 py-1.5 hover:bg-neutral-50">Rename</button>
+            <button data-act="toggle" class="rounded-lg border border-neutral-300 px-3 py-1.5 hover:bg-neutral-50">${s.is_active ? 'Pause' : 'Resume'}</button>
+            <button data-act="del" class="rounded-lg border border-red-300 px-3 py-1.5 text-red-700 hover:bg-red-50">Delete</button>
+          </div>
+          <div class="hidden mt-3 gap-2" data-editor>
+            <input maxlength="200" class="flex-1 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm" value="${escapeHtml(s.name)}" />
+            <button data-act="save-name" class="rounded-lg bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white">Save</button>
+            <button data-act="cancel-name" class="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm">Cancel</button>
+          </div>`;
+        const editor = card.querySelector('[data-editor]') as HTMLElement;
+        const actions = card.querySelector('[data-actions]') as HTMLElement;
+        const input = editor.querySelector('input') as HTMLInputElement;
+        card.querySelector('[data-act="edit"]')!.addEventListener('click', () => {
+          actions.classList.add('hidden');
+          editor.classList.remove('hidden');
+          editor.classList.add('flex');
+          input.focus();
+        });
+        const closeEditor = () => {
+          editor.classList.add('hidden');
+          editor.classList.remove('flex');
+          actions.classList.remove('hidden');
+        };
+        card.querySelector('[data-act="cancel-name"]')!.addEventListener('click', closeEditor);
+        card.querySelector('[data-act="save-name"]')!.addEventListener('click', async () => {
+          const name = input.value.trim();
+          if (!name) return;
+          try {
+            const updated = await updateSavedSearch(s.id, { name });
+            all = all.map((r) => (r.id === s.id ? updated : r));
+            render();
+          } catch (err: any) {
+            fail(err.message);
+          }
+        });
+        card.querySelector('[data-act="toggle"]')!.addEventListener('click', async () => {
+          try {
+            const updated = await updateSavedSearch(s.id, { is_active: !s.is_active });
+            all = all.map((r) => (r.id === s.id ? updated : r));
+            render();
+          } catch (err: any) {
+            fail(err.message);
+          }
+        });
+        card.querySelector('[data-act="del"]')!.addEventListener('click', () => {
+          pendingDelete = s.id;
+          delName.textContent = s.name;
+          delBg.classList.remove('hidden');
+          delModal.classList.remove('hidden');
+        });
+        listEl.appendChild(card);
+      }
+    }
+
+    function fail(msg: string) {
+      errorEl.textContent = msg || 'Something went wrong.';
+      errorEl.classList.remove('hidden');
+    }
+
+    function closeDel() {
+      pendingDelete = null;
+      delBg.classList.add('hidden');
+      delModal.classList.add('hidden');
+    }
+
+    document.getElementById('del-cancel')!.addEventListener('click', closeDel);
+    delBg.addEventListener('click', closeDel);
+    document.getElementById('del-confirm')!.addEventListener('click', async () => {
+      if (!pendingDelete) return;
+      try {
+        await deleteSavedSearch(pendingDelete);
+        all = all.filter((r) => r.id !== pendingDelete);
+        closeDel();
+        render();
+      } catch (err: any) {
+        closeDel();
+        fail(err.message);
+      }
+    });
+
+    async function load() {
+      const me = await getMe();
+      if (!me) {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      try {
+        all = await listSavedSearches();
+        document.getElementById('dash')!.classList.remove('hidden');
+        render();
+      } catch (err: any) {
+        fail(err.message || 'Could not load your saved searches.');
+      }
+    }
+
+    load();
+  </script>
+</Layout>

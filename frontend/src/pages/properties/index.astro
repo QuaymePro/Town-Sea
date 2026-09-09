@@ -10,7 +10,8 @@ import Layout from '../../layouts/Layout.astro';
           <h1 class="text-3xl font-semibold tracking-tight">Find your property</h1>
           <p class="mt-1 text-sm text-neutral-500">Public search — no sign-in required. Only published listings ever appear.</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="save-search" class="hidden rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-100">🔖 Save this search</button>
           <label for="currency" class="text-sm text-neutral-600">Currency</label>
           <select id="currency" class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
             <option value="">Canonical</option>
@@ -166,8 +167,39 @@ import Layout from '../../layouts/Layout.astro';
     </div>
   </main>
 
+  <!-- Stage-10: save-search modal -->
+  <div id="save-modal-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="save-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Save this search">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Save this search</h2>
+      <p class="mt-1 text-sm text-neutral-500">Get email alerts when new matching properties are listed.</p>
+      <label class="mt-4 block text-xs font-medium text-neutral-600" for="save-name">Name</label>
+      <div class="mt-1 flex gap-2">
+        <input id="save-name" maxlength="200" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="e.g. Monaco villas" />
+        <button id="save-magic" type="button" title="Suggest a name from these filters" class="magic-btn shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm hover:bg-amber-100">✨ Magic</button>
+      </div>
+      <p class="mt-3 text-xs font-medium text-neutral-600">Filters saved</p>
+      <p id="save-summary" class="mt-1 rounded-lg bg-neutral-50 px-3 py-2 text-sm text-neutral-700 ring-1 ring-neutral-200"></p>
+      <p id="save-error" class="hidden mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="save-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="save-confirm" type="button" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Save search</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="save-toast" class="hidden fixed bottom-4 left-1/2 z-[1400] -translate-x-1/2 rounded-xl bg-neutral-900 px-4 py-3 text-sm text-white shadow-lg"></div>
+
+  <style>
+    @keyframes magic-sparkle {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.15) rotate(12deg); }
+    }
+    .magic-btn.magic-hit { animation: magic-sparkle 0.45s ease-in-out; }
+  </style>
+
   <script>
-    import { searchProperties, type Property } from '../../lib/api';
+    import { searchProperties, createSavedSearch, getMe, type Property } from '../../lib/api';
     import { money, escapeHtml, debounce } from '../../lib/format';
     import { createMap, type SearchMap } from '../../lib/map';
 
@@ -455,7 +487,132 @@ import Layout from '../../layouts/Layout.astro';
     document.getElementById('view-grid-m')!.addEventListener('click', () => setView('grid'));
     document.getElementById('view-list-m')!.addEventListener('click', () => setView('list'));
 
+    // --- Stage-10: save this search (button only when signed in) ---
+    const SAVED_KEYS = ['q', 'city', 'listing_type', 'property_type', 'price_min', 'price_max', 'bedrooms_min', 'bathrooms_min', 'lat', 'lng', 'radius_km', 'sort', 'currency'];
+    const saveBtn = document.getElementById('save-search')!;
+    const saveBg = document.getElementById('save-modal-bg')!;
+    const saveModal = document.getElementById('save-modal')!;
+    const saveName = document.getElementById('save-name') as HTMLInputElement;
+    const saveSummary = document.getElementById('save-summary')!;
+    const saveError = document.getElementById('save-error')!;
+    const saveConfirm = document.getElementById('save-confirm') as HTMLButtonElement;
+    const saveToast = document.getElementById('save-toast')!;
+    let magicIdx = 0;
+
+    function savedFilters(): Record<string, string> {
+      const q = buildParams();
+      const out: Record<string, string> = {};
+      if (!q) return out;
+      for (const k of SAVED_KEYS) {
+        const v = q.get(k)?.trim();
+        if (v) out[k] = v;
+      }
+      return out;
+    }
+
+    /** Client mirror of summarizeFilters (backend) for the modal preview. */
+    function summarizeFilters(f: Record<string, string>): string {
+      const beds = f['bedrooms_min'] ?? '';
+      const ptype = f['property_type'] ?? '';
+      const listing = f['listing_type'] ?? '';
+      const city = f['city'] ?? '';
+      const pmin = f['price_min'] ?? '';
+      const pmax = f['price_max'] ?? '';
+      const q = f['q'] ?? '';
+      const geo = f['lat'] ?? '';
+      const parts: string[] = [];
+      if (beds) parts.push(`${beds}+ beds`);
+      if (ptype) parts.push(ptype);
+      if (listing) parts.push(`for ${listing}`);
+      if (city) parts.push(city);
+      if (pmin && pmax) parts.push(`${pmin}–${pmax}`);
+      else if (pmin) parts.push(`from ${pmin}`);
+      else if (pmax) parts.push(`under ${pmax}`);
+      if (q) parts.push(`"${q}"`);
+      if (geo) parts.push('nearby');
+      return parts.length ? parts.join(', ') : 'all properties';
+    }
+
+    /** Pure client-side template names from the live filters (+ date fallback). */
+    function magicNames(f: Record<string, string>): string[] {
+      const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+      const beds = f['bedrooms_min'] ? `${f['bedrooms_min']}+-bed ` : '';
+      const ptype = f['property_type'] ?? '';
+      const type = ptype ? ptype + 's' : 'places';
+      const city = f['city'] ?? '';
+      const listing = f['listing_type'] ?? '';
+      const q = f['q'] ?? '';
+      const geo = f['lat'] ?? '';
+      const pmin = f['price_min'] ?? '';
+      const pmax = f['price_max'] ?? '';
+      const where = city ? ` in ${cap(city)}` : '';
+      const deal = listing === 'rent' ? ' for rent' : listing ? ' for sale' : '';
+      const names = [`${cap(beds + type)}${where}${deal}`.trim() || 'My property hunt'];
+      if (pmax) names.push(`Under ${pmax}${where} ${type}`.trim());
+      if (pmin && pmax) names.push(`${cap(type)} ${pmin}–${pmax}${where}`.trim());
+      if (q) names.push(`${cap(q)} picks${where}`);
+      if (geo) names.push(`Nearby ${type}${where}`);
+      const today = new Date().toISOString().slice(0, 10);
+      names.push(`Fresh finds — ${today}`);
+      return [...new Set(names)];
+    }
+
+    function openSaveModal(open: boolean) {
+      saveBg.classList.toggle('hidden', !open);
+      saveModal.classList.toggle('hidden', !open);
+      if (open) {
+        const f = savedFilters();
+        saveSummary.textContent = summarizeFilters(f);
+        if (!saveName.value) saveName.value = summarizeFilters(f);
+        saveError.classList.add('hidden');
+        magicIdx = 0;
+        setTimeout(() => saveName.focus(), 0);
+      }
+    }
+
+    function showToast(html: string) {
+      saveToast.innerHTML = html;
+      saveToast.classList.remove('hidden');
+      setTimeout(() => saveToast.classList.add('hidden'), 6000);
+    }
+
+    saveBtn.addEventListener('click', () => openSaveModal(true));
+    document.getElementById('save-cancel')!.addEventListener('click', () => openSaveModal(false));
+    saveBg.addEventListener('click', () => openSaveModal(false));
+    document.getElementById('save-magic')!.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      const names = magicNames(savedFilters());
+      saveName.value = names[magicIdx % names.length] ?? 'My property hunt';
+      magicIdx++;
+      btn.classList.remove('magic-hit');
+      void btn.offsetWidth;
+      btn.classList.add('magic-hit');
+    });
+    saveConfirm.addEventListener('click', async () => {
+      const name = saveName.value.trim();
+      if (!name) {
+        saveError.textContent = 'Please give this search a name.';
+        saveError.classList.remove('hidden');
+        return;
+      }
+      saveConfirm.disabled = true;
+      try {
+        await createSavedSearch(name, savedFilters());
+        openSaveModal(false);
+        saveName.value = '';
+        showToast(`Search saved — alerts on. <a href="/dashboard/saved-searches" class="font-medium underline">View dashboard</a>`);
+      } catch (err: any) {
+        saveError.textContent = err.message || 'Could not save this search.';
+        saveError.classList.remove('hidden');
+      } finally {
+        saveConfirm.disabled = false;
+      }
+    });
+
     readURL();
+    getMe().then((me) => {
+      if (me) saveBtn.classList.remove('hidden');
+    });
     try {
       mapCtl = createMap(document.getElementById('map')!);
     } catch {
