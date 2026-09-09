@@ -3,12 +3,12 @@ import Layout from '../../layouts/Layout.astro';
 ---
 
 <Layout title="Properties — Town&Sea">
-  <main class="min-h-screen bg-neutral-50 px-4 py-10">
-    <div class="mx-auto max-w-4xl">
-      <div class="flex items-center justify-between">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-7xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 class="text-3xl font-semibold tracking-tight">Published properties</h1>
-          <p class="mt-1 text-sm text-neutral-500">Public search — no sign-in required. All filters combine; only published listings ever appear.</p>
+          <h1 class="text-3xl font-semibold tracking-tight">Find your property</h1>
+          <p class="mt-1 text-sm text-neutral-500">Public search — no sign-in required. Only published listings ever appear.</p>
         </div>
         <div class="flex items-center gap-2">
           <label for="currency" class="text-sm text-neutral-600">Currency</label>
@@ -27,182 +27,440 @@ import Layout from '../../layouts/Layout.astro';
         <a href="/properties/new" class="font-medium text-neutral-900 underline">List a property (agent)</a>
       </div>
 
-      <form id="filters" class="mt-6 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200">
-        <div class="grid gap-3 md:grid-cols-3">
-          <div>
-            <label class="block text-xs font-medium text-neutral-600" for="f-q">Keyword</label>
-            <input id="f-q" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="villa, terrace…" />
+      <!-- Mobile toolbar -->
+      <div class="mt-4 flex items-center gap-2 lg:hidden">
+        <button id="filters-btn" class="relative flex-1 rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white">
+          Filters
+          <span id="badge-mobile" class="hidden absolute -right-1 -top-1 min-w-5 rounded-full bg-amber-600 px-1 text-xs font-bold text-white"></span>
+        </button>
+        <div class="flex rounded-lg border border-neutral-300 bg-white p-0.5 text-sm" role="group" aria-label="View">
+          <button id="view-grid-m" class="rounded-md px-4 py-2 font-medium">Grid</button>
+          <button id="view-list-m" class="rounded-md px-4 py-2 text-neutral-500">List</button>
+        </div>
+      </div>
+
+      <div class="mt-4 gap-6 lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
+        <!-- Backdrop (mobile) -->
+        <div id="drawer-bg" class="hidden fixed inset-0 z-30 bg-black/40 lg:hidden"></div>
+
+        <!-- Filter panel: drawer on mobile, sidebar on desktop -->
+        <aside id="filters-panel" class="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] -translate-x-full overflow-y-auto bg-white p-5 shadow-xl transition-transform lg:static lg:z-auto lg:w-auto lg:max-w-none lg:translate-x-0 lg:rounded-2xl lg:shadow-sm lg:ring-1 lg:ring-neutral-200">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">Filters <span id="badge" class="hidden ml-1 rounded-full bg-amber-100 px-2 text-xs font-bold text-amber-800"></span></h2>
+            <button id="drawer-close" class="rounded-lg px-3 py-2 text-sm text-neutral-500 hover:bg-neutral-100 lg:hidden">✕ Close</button>
           </div>
-          <div>
-            <label class="block text-xs font-medium text-neutral-600" for="f-city">City (partial match)</label>
-            <input id="f-city" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Monaco" />
+          <form id="filters" class="mt-4 space-y-4">
+            <div>
+              <label class="block text-xs font-medium text-neutral-600" for="f-q">Keyword</label>
+              <input id="f-q" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="villa, terrace…" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-neutral-600" for="f-city">City (partial match)</label>
+              <input id="f-city" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="Monaco" />
+            </div>
+            <fieldset>
+              <legend class="text-xs font-medium text-neutral-600">Listing type</legend>
+              <div class="mt-1 flex gap-4 text-sm">
+                <label class="flex items-center gap-1.5"><input type="radio" name="listing" value="" checked class="h-4 w-4" /> Both</label>
+                <label class="flex items-center gap-1.5"><input type="radio" name="listing" value="sale" class="h-4 w-4" /> Sale</label>
+                <label class="flex items-center gap-1.5"><input type="radio" name="listing" value="rent" class="h-4 w-4" /> Rent</label>
+              </div>
+            </fieldset>
+            <div>
+              <label class="block text-xs font-medium text-neutral-600" for="f-ptype">Property type</label>
+              <select id="f-ptype" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm">
+                <option value="">Any type</option>
+                <option value="apartment">apartment</option>
+                <option value="house">house</option>
+                <option value="villa">villa</option>
+                <option value="penthouse">penthouse</option>
+                <option value="land">land</option>
+                <option value="commercial">commercial</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-medium text-neutral-600" for="f-min">Min price</label>
+                <input id="f-min" type="number" min="0" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="0" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-neutral-600" for="f-max">Max price</label>
+                <input id="f-max" type="number" min="0" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="—" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-xs font-medium text-neutral-600" for="f-bed">Bedrooms ≥</label>
+                <input id="f-bed" type="number" min="0" max="10" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="0" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-neutral-600" for="f-bath">Bathrooms ≥</label>
+                <input id="f-bath" type="number" min="0" max="10" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="0" />
+              </div>
+            </div>
+            <div class="rounded-xl bg-neutral-50 p-3 ring-1 ring-neutral-200">
+              <label class="flex items-center gap-2 text-sm font-medium">
+                <input id="f-geo-on" type="checkbox" class="h-4 w-4" /> Search near a point
+              </label>
+              <div class="mt-2 grid grid-cols-3 gap-2">
+                <div>
+                  <label class="block text-xs text-neutral-500" for="f-lat">Lat</label>
+                  <input id="f-lat" type="number" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-2 py-2 text-sm" placeholder="43.7390" />
+                </div>
+                <div>
+                  <label class="block text-xs text-neutral-500" for="f-lng">Lng</label>
+                  <input id="f-lng" type="number" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-2 py-2 text-sm" placeholder="7.4270" />
+                </div>
+                <div>
+                  <label class="block text-xs text-neutral-500" for="f-rad">Km</label>
+                  <input id="f-rad" type="number" min="0.1" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-2 py-2 text-sm" placeholder="5" />
+                </div>
+              </div>
+              <button type="button" id="near-monaco" class="mt-2 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs hover:bg-neutral-100">Use Monaco center (5 km)</button>
+            </div>
+            <div class="flex gap-2">
+              <button type="submit" class="flex-1 rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Search</button>
+              <button type="button" id="clear" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Clear all</button>
+            </div>
+          </form>
+        </aside>
+
+        <!-- Results column -->
+        <div class="mt-4 min-w-0 lg:mt-0">
+          <div id="map" class="h-64 w-full rounded-2xl shadow-sm ring-1 ring-neutral-200 md:h-80"></div>
+
+          <div class="mt-4 flex flex-wrap items-center gap-2">
+            <div class="hidden gap-2 lg:flex">
+              <label class="self-center text-sm text-neutral-600" for="f-sort">Sort</label>
+              <select id="f-sort" class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
+                <option value="newest">Newest first</option>
+                <option value="price_asc">Price: low to high</option>
+                <option value="price_desc">Price: high to low</option>
+                <option value="distance">Distance</option>
+              </select>
+            </div>
+            <div class="hidden rounded-lg border border-neutral-300 bg-white p-0.5 text-sm lg:flex" role="group" aria-label="View">
+              <button id="view-grid" class="rounded-md px-4 py-1.5 font-medium">Grid</button>
+              <button id="view-list" class="rounded-md px-4 py-1.5 text-neutral-500">List</button>
+            </div>
+            <span id="count" class="ml-auto text-sm text-neutral-500"></span>
           </div>
-          <div>
-            <label class="block text-xs font-medium text-neutral-600" for="f-sort">Sort</label>
-            <select id="f-sort" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+          <!-- Mobile sort -->
+          <div class="mt-2 flex gap-2 lg:hidden">
+            <label class="self-center text-sm text-neutral-600" for="f-sort-m">Sort</label>
+            <select id="f-sort-m" class="flex-1 rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm">
               <option value="newest">Newest first</option>
               <option value="price_asc">Price: low to high</option>
               <option value="price_desc">Price: high to low</option>
-              <option value="distance">Distance (needs center + radius)</option>
+              <option value="distance">Distance</option>
             </select>
           </div>
-          <div>
-            <label class="block text-xs font-medium text-neutral-600" for="f-listing">Listing type</label>
-            <select id="f-listing" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-              <option value="">sale or rent</option>
-              <option value="sale">sale</option>
-              <option value="rent">rent</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-neutral-600" for="f-ptype">Property type</label>
-            <select id="f-ptype" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
-              <option value="">any type</option>
-              <option value="apartment">apartment</option>
-              <option value="house">house</option>
-              <option value="villa">villa</option>
-              <option value="penthouse">penthouse</option>
-              <option value="land">land</option>
-              <option value="commercial">commercial</option>
-            </select>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-min">Min price</label>
-              <input id="f-min" type="number" min="0" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="0" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-max">Max price</label>
-              <input id="f-max" type="number" min="0" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="—" />
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-bed">Bedrooms ≥</label>
-              <input id="f-bed" type="number" min="0" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="0" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-bath">Bathrooms ≥</label>
-              <input id="f-bath" type="number" min="0" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="0" />
-            </div>
-          </div>
-          <div class="grid grid-cols-3 gap-2 md:col-span-2">
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-lat">Center lat</label>
-              <input id="f-lat" type="number" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="43.7390" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-lng">Center lng</label>
-              <input id="f-lng" type="number" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="7.4270" />
-            </div>
-            <div>
-              <label class="block text-xs font-medium text-neutral-600" for="f-rad">Radius (km)</label>
-              <input id="f-rad" type="number" min="0.1" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="5" />
-            </div>
-          </div>
-        </div>
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-          <button type="submit" class="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">Search</button>
-          <button type="button" id="near-monaco" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm hover:bg-neutral-50">Near Monaco (5 km)</button>
-          <button type="button" id="clear" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm hover:bg-neutral-50">Clear</button>
-          <span id="count" class="ml-auto text-sm text-neutral-500"></span>
-        </div>
-        <p class="mt-2 text-xs text-neutral-400">No map — enter a center point manually, or use the Monaco shortcut. Price filters compare canonical amounts as stored.</p>
-      </form>
 
-      <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
-      <div id="list" class="mt-6 grid gap-4 md:grid-cols-2"></div>
-      <p id="empty" class="hidden mt-6 text-sm text-neutral-500">No properties match these filters.</p>
+          <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+          <div id="list" class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3"></div>
+          <p id="empty" class="hidden mt-6 text-sm text-neutral-500">No properties match these filters.</p>
+
+          <nav id="pages" class="mt-6 flex items-center justify-center gap-1 text-sm" aria-label="Pagination"></nav>
+        </div>
+      </div>
     </div>
   </main>
 
   <script>
-    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+    import { searchProperties, type Property } from '../../lib/api';
+    import { money, escapeHtml, debounce } from '../../lib/format';
+    import { createMap, type SearchMap } from '../../lib/map';
+
+    const LIMIT = 12;
     const listEl = document.getElementById('list')!;
     const emptyEl = document.getElementById('empty')!;
     const errorEl = document.getElementById('error')!;
     const countEl = document.getElementById('count')!;
+    const pagesEl = document.getElementById('pages')!;
     const currencyEl = document.getElementById('currency') as HTMLSelectElement;
+    const panel = document.getElementById('filters-panel')!;
+    const backdrop = document.getElementById('drawer-bg')!;
 
-    function val(id: string): string {
-      return (document.getElementById(id) as HTMLInputElement).value.trim();
+    let view: 'grid' | 'list' = 'grid';
+    let page = 1;
+    let lastResults: Property[] = [];
+    let mapCtl: SearchMap | null = null;
+
+    const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+    const sel = (id: string) => document.getElementById(id) as HTMLSelectElement;
+
+    function listingType(): string {
+      return (document.querySelector('input[name="listing"]:checked') as HTMLInputElement)?.value || '';
     }
-    function money(amount: number, currency: string) {
-      try {
-        return new Intl.NumberFormat('en-US', { style: 'currency', currency, maximumFractionDigits: 2 }).format(amount);
-      } catch {
-        return `${amount} ${currency}`;
+    function setListingType(v: string) {
+      const radios = document.querySelectorAll('input[name="listing"]');
+      let matched = false;
+      radios.forEach((r) => {
+        const hit = (r as HTMLInputElement).value === v;
+        (r as HTMLInputElement).checked = hit;
+        if (hit) matched = true;
+      });
+      if (!matched) (radios[0] as HTMLInputElement).checked = true;
+    }
+
+    function sortValue(): string {
+      return window.innerWidth < 1024 ? sel('f-sort-m').value : sel('f-sort').value;
+    }
+    function setSort(v: string) {
+      sel('f-sort').value = v;
+      sel('f-sort-m').value = v;
+    }
+
+    /** Read UI state from the URL (shareable/bookmarkable). Names match the backend query parser. */
+    function readURL() {
+      const u = new URLSearchParams(location.search);
+      const get = (k: string) => u.get(k) || '';
+      $('f-q').value = get('q');
+      $('f-city').value = get('city');
+      setListingType(get('listing_type'));
+      sel('f-ptype').value = get('property_type');
+      $('f-min').value = get('price_min');
+      $('f-max').value = get('price_max');
+      $('f-bed').value = get('bedrooms_min');
+      $('f-bath').value = get('bathrooms_min');
+      setSort(get('sort') || 'newest');
+      currencyEl.value = get('currency');
+      const lat = get('lat'), lng = get('lng'), rad = get('radius_km');
+      (document.getElementById('f-geo-on') as HTMLInputElement).checked = !!(lat && lng && rad);
+      $('f-lat').value = lat;
+      $('f-lng').value = lng;
+      $('f-rad').value = rad;
+      page = Math.max(1, parseInt(get('page') || '1', 10) || 1);
+    }
+
+    /** Active (non-default) filter count for badges. */
+    function activeCount(): number {
+      let n = 0;
+      if ($('f-q').value.trim()) n++;
+      if ($('f-city').value.trim()) n++;
+      if (listingType()) n++;
+      if (sel('f-ptype').value) n++;
+      if ($('f-min').value.trim() || $('f-max').value.trim()) n++;
+      if ($('f-bed').value.trim() || $('f-bath').value.trim()) n++;
+      if ((document.getElementById('f-geo-on') as HTMLInputElement).checked) n++;
+      if (sortValue() !== 'newest') n++;
+      return n;
+    }
+    function paintBadges() {
+      const n = activeCount();
+      for (const id of ['badge', 'badge-mobile']) {
+        const el = document.getElementById(id)!;
+        el.textContent = n ? String(n) : '';
+        el.classList.toggle('hidden', !n);
       }
     }
-    function escapeHtml(s: any) {
-      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+    /** Build backend query params. Names MUST match parseSearch in internal/property/search.go. */
+    function buildParams(): URLSearchParams | null {
+      const q = new URLSearchParams();
+      const set = (k: string, v: string) => { if (v) q.set(k, v); };
+      set('q', $('f-q').value.trim());
+      set('city', $('f-city').value.trim());
+      set('listing_type', listingType());
+      set('property_type', sel('f-ptype').value);
+      set('price_min', $('f-min').value.trim());
+      set('price_max', $('f-max').value.trim());
+      set('bedrooms_min', $('f-bed').value.trim());
+      set('bathrooms_min', $('f-bath').value.trim());
+      set('sort', sortValue());
+      q.set('limit', String(LIMIT));
+      if (currencyEl.value) q.set('currency', currencyEl.value);
+      if ((document.getElementById('f-geo-on') as HTMLInputElement).checked) {
+        const lat = $('f-lat').value.trim(), lng = $('f-lng').value.trim(), rad = $('f-rad').value.trim();
+        if (!lat || !lng || !rad) {
+          errorEl.textContent = 'Radius search needs center lat, lng, and distance together.';
+          errorEl.classList.remove('hidden');
+          return null;
+        }
+        set('lat', lat); set('lng', lng); set('radius_km', rad);
+      }
+      return q;
+    }
+
+    function syncURL(pageNum: number) {
+      const q = buildParams();
+      if (!q) return;
+      q.set('page', String(pageNum));
+      history.replaceState(null, '', `${location.pathname}?${q.toString()}`);
+    }
+
+    function cardGrid(p: Property): string {
+      const dp = p.display_price;
+      return `
+        ${p.cover_thumbnail_url ? `<img src="${escapeHtml(p.cover_thumbnail_url)}" alt="" class="mb-3 h-40 w-full rounded-xl object-cover" loading="lazy" />` : ''}
+        <div class="flex items-start justify-between gap-2">
+          <h2 class="text-lg font-semibold">${escapeHtml(p.title)}</h2>
+          <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.listing_type)} | ${escapeHtml(p.property_type)}</span>
+        </div>
+        <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.city)}, ${escapeHtml(p.country)}</p>
+        <p class="mt-1 text-xs text-neutral-500">${bedBath(p)}</p>
+        <p class="mt-3 text-xl font-semibold">${money(dp.amount, dp.currency)}</p>
+        <p class="text-xs text-neutral-400">${p.distance_meters != null ? `${(p.distance_meters / 1000).toFixed(2)} km away | ` : ''}${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)}</p>`;
+    }
+
+    function cardList(p: Property): string {
+      const dp = p.display_price;
+      return `
+        <div class="flex flex-col gap-4 sm:flex-row">
+          ${p.cover_thumbnail_url ? `<img src="${escapeHtml(p.cover_thumbnail_url)}" alt="" class="h-44 w-full rounded-xl object-cover sm:w-56 sm:shrink-0" loading="lazy" />` : ''}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-start justify-between gap-2">
+              <h2 class="text-lg font-semibold">${escapeHtml(p.title)}</h2>
+              <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.listing_type)} | ${escapeHtml(p.property_type)}</span>
+            </div>
+            <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.city)}, ${escapeHtml(p.country)} | ${bedBath(p)}</p>
+            <p class="mt-2 text-xl font-semibold">${money(dp.amount, dp.currency)}</p>
+            <p class="text-xs text-neutral-400">${p.distance_meters != null ? `${(p.distance_meters / 1000).toFixed(2)} km away | ` : ''}${escapeHtml(p.description || '').slice(0, 140)}</p>
+          </div>
+        </div>`;
+    }
+
+    function bedBath(p: Property): string {
+      const parts: string[] = [];
+      if (p.bedrooms != null) parts.push(`${p.bedrooms} bd`);
+      if (p.bathrooms != null) parts.push(`${p.bathrooms} ba`);
+      return parts.join(' | ') || p.property_type;
+    }
+
+    function render() {
+      listEl.innerHTML = '';
+      listEl.className = view === 'grid'
+        ? 'mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3'
+        : 'mt-4 grid gap-4 grid-cols-1';
+      for (const p of lastResults) {
+        const card = document.createElement('a');
+        card.href = `/properties/detail?id=${p.id}`;
+        card.className = 'block rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400';
+        card.innerHTML = view === 'grid' ? cardGrid(p) : cardList(p);
+        listEl.appendChild(card);
+      }
+      if (!lastResults.length) emptyEl.classList.remove('hidden');
+      else emptyEl.classList.add('hidden');
+      paintViewButtons();
+    }
+
+    function paintViewButtons() {
+      const on = 'font-medium text-neutral-900';
+      const off = 'text-neutral-500';
+      for (const [g, l] of [['view-grid', 'view-list'], ['view-grid-m', 'view-list-m']] as Array<[string, string]>) {
+        const isGrid = view === 'grid';
+        document.getElementById(g)!.className = `rounded-md px-4 py-2 ${isGrid ? on : off}`;
+        document.getElementById(l)!.className = `rounded-md px-4 py-2 ${!isGrid ? on : off}`;
+      }
+    }
+
+    function renderPages(hasMore: boolean) {
+      pagesEl.innerHTML = '';
+      const btn = (label: string, target: number, disabled: boolean, active = false) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.disabled = disabled;
+        b.className = `min-w-9 rounded-lg px-3 py-2 ${active ? 'bg-neutral-900 font-medium text-white' : 'border border-neutral-300 bg-white hover:bg-neutral-50 disabled:opacity-40'}`;
+        if (!disabled) b.addEventListener('click', () => { page = target; load(); window.scrollTo({ top: 0 }); });
+        pagesEl.appendChild(b);
+      };
+      btn('< Prev', page - 1, page <= 1);
+      // Numbered links cover visited pages (backend returns no total count).
+      for (let i = Math.max(1, page - 2); i <= page; i++) {
+        btn(String(i), i, false, i === page);
+      }
+      if (hasMore) btn(String(page + 1), page + 1, false);
+      btn('Next >', page + 1, !hasMore);
     }
 
     async function load() {
       errorEl.classList.add('hidden');
-      listEl.innerHTML = '';
-      countEl.textContent = '';
-      const q = new URLSearchParams();
-      const set = (k: string, v: string) => { if (v) q.set(k, v); };
-      set('q', val('f-q'));
-      set('city', val('f-city'));
-      set('sort', (document.getElementById('f-sort') as HTMLSelectElement).value);
-      set('listing_type', (document.getElementById('f-listing') as HTMLSelectElement).value);
-      set('property_type', (document.getElementById('f-ptype') as HTMLSelectElement).value);
-      set('price_min', val('f-min'));
-      set('price_max', val('f-max'));
-      set('bedrooms_min', val('f-bed'));
-      set('bathrooms_min', val('f-bath'));
-      set('lat', val('f-lat'));
-      set('lng', val('f-lng'));
-      set('radius_km', val('f-rad'));
-      if (currencyEl.value) q.set('currency', currencyEl.value);
+      const q = buildParams();
+      if (!q) return;
+      syncURL(page);
+      paintBadges();
+      // Backend speaks offset; page is UI-level.
+      const apiQ = new URLSearchParams(q);
+      apiQ.set('offset', String((page - 1) * LIMIT));
       try {
-        const res = await fetch(`${apiBase}/api/v1/properties/search?${q.toString()}`);
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
-        const props = body.properties || [];
-        countEl.textContent = `${props.length} result${props.length === 1 ? '' : 's'} (sort: ${body.sort || 'newest'})`;
-        if (props.length === 0) emptyEl.classList.remove('hidden');
-        else emptyEl.classList.add('hidden');
-        for (const p of props) {
-          const card = document.createElement('a');
-          card.href = `/properties/detail?id=${p.id}`;
-          card.className = 'block rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400';
-          const dp = p.display_price;
-          card.innerHTML = `
-            ${p.cover_thumbnail_url ? `<img src="${escapeHtml(p.cover_thumbnail_url)}" alt="" class="mb-3 h-40 w-full rounded-xl object-cover" loading="lazy" />` : ''}
-            <div class="flex items-start justify-between gap-2">
-              <h2 class="text-lg font-semibold">${escapeHtml(p.title)}</h2>
-              <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.listing_type)} · ${escapeHtml(p.property_type)}</span>
-            </div>
-            <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.city)}, ${escapeHtml(p.country)}</p>
-            <p class="mt-3 text-xl font-semibold">${money(dp.amount, dp.currency)}</p>
-            <p class="text-xs text-neutral-400">Canonical: ${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)}${p.distance_meters != null ? ` · ${(p.distance_meters / 1000).toFixed(2)} km away` : ''}</p>`;
-          listEl.appendChild(card);
-        }
+        const body = await searchProperties(apiQ);
+        lastResults = body.properties;
+        const hasMore = lastResults.length === LIMIT;
+        countEl.textContent = `Page ${page} | ${lastResults.length} result${lastResults.length === 1 ? '' : 's'} (sort: ${body.sort || 'newest'})`;
+        render();
+        renderPages(hasMore);
+        updateMap();
       } catch (err: any) {
         errorEl.textContent = err.message || 'Could not load properties.';
         errorEl.classList.remove('hidden');
       }
     }
 
+    function updateMap() {
+      if (!mapCtl) return;
+      const geoOn = (document.getElementById('f-geo-on') as HTMLInputElement).checked;
+      const lat = parseFloat($('f-lat').value), lng = parseFloat($('f-lng').value), rad = parseFloat($('f-rad').value);
+      const radius = geoOn && Number.isFinite(lat) && Number.isFinite(lng) && Number.isFinite(rad)
+        ? { lat, lng, km: rad } : null;
+      mapCtl.setPins(lastResults
+        .filter((p) => p.latitude != null && p.longitude != null)
+        .map((p) => ({
+          id: p.id, lat: p.latitude!, lng: p.longitude!,
+          title: p.title,
+          price: money(p.display_price.amount, p.display_price.currency),
+          href: `/properties/detail?id=${p.id}`,
+        })), radius);
+    }
+
+    function openDrawer(open: boolean) {
+      panel.classList.toggle('-translate-x-full', !open);
+      backdrop.classList.toggle('hidden', !open);
+    }
+
     document.getElementById('filters')!.addEventListener('submit', (e) => {
       e.preventDefault();
-      load();
-    });
-    document.getElementById('near-monaco')!.addEventListener('click', () => {
-      (document.getElementById('f-lat') as HTMLInputElement).value = '43.7390';
-      (document.getElementById('f-lng') as HTMLInputElement).value = '7.4270';
-      (document.getElementById('f-rad') as HTMLInputElement).value = '5';
-      (document.getElementById('f-sort') as HTMLSelectElement).value = 'distance';
+      page = 1;
+      openDrawer(false);
       load();
     });
     document.getElementById('clear')!.addEventListener('click', () => {
       (document.getElementById('filters') as HTMLFormElement).reset();
+      setListingType('');
+      page = 1;
       load();
     });
-    currencyEl.addEventListener('change', load);
+    document.getElementById('near-monaco')!.addEventListener('click', () => {
+      (document.getElementById('f-geo-on') as HTMLInputElement).checked = true;
+      $('f-lat').value = '43.7390';
+      $('f-lng').value = '7.4270';
+      $('f-rad').value = '5';
+      setSort('distance');
+      page = 1;
+      load();
+    });
+    document.getElementById('filters-btn')!.addEventListener('click', () => openDrawer(true));
+    document.getElementById('drawer-close')!.addEventListener('click', () => openDrawer(false));
+    backdrop.addEventListener('click', () => openDrawer(false));
+    $('f-q').addEventListener('input', debounce(() => { page = 1; load(); }, 400));
+    for (const id of ['f-sort', 'f-sort-m']) {
+      document.getElementById(id)!.addEventListener('change', (e) => {
+        setSort((e.target as HTMLSelectElement).value);
+        page = 1; load();
+      });
+    }
+    currencyEl.addEventListener('change', () => { page = 1; load(); });
+    const setView = (v: 'grid' | 'list') => { view = v; render(); };
+    document.getElementById('view-grid')!.addEventListener('click', () => setView('grid'));
+    document.getElementById('view-list')!.addEventListener('click', () => setView('list'));
+    document.getElementById('view-grid-m')!.addEventListener('click', () => setView('grid'));
+    document.getElementById('view-list-m')!.addEventListener('click', () => setView('list'));
+
+    readURL();
+    try {
+      mapCtl = createMap(document.getElementById('map')!);
+    } catch {
+      document.getElementById('map')!.innerHTML = '<p class="p-4 text-sm text-neutral-400">Map unavailable (network required for tiles).</p>';
+    }
     load();
   </script>
 </Layout>
