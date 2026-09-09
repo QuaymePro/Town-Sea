@@ -35,7 +35,7 @@
 
 | Criterion | Done looks like |
 |---|---|
-| SDK + DSN gating | `getsentry/sentry-go` added; `observe.InitSentry(dsn, env)` at startup; empty DSN → no-op (verified: app identical, no delay) |
+| SDK + DSN gating | `getsentry/sentry-go` core v0.49.0 + official `sentry-go/echo` integration v0.44.1 (newest release still on Echo v4; v0.45+ requires Echo v5 — verified via proxy go.mod inspection, do NOT upgrade past v0.44.x without migrating Echo) |
 | Helper reporting | 5xx + non-nil err → `sentry.CaptureException` with tags: request_id, route, user_id. NEVER passwords/tokens/keys (audit: only safe tags) |
 | Panic recovery | Custom recover middleware (replacing/augmenting Echo's Recover): reports panic + stacktrace to Sentry, returns the SAME safe response Echo's Recover returns today |
 | Fire-and-forget | sentry-go buffers async by default (verify in code: `sentry.CaptureException` enqueues, transport flushes in background); `sentry.Flush` only on server shutdown with short timeout. No request path blocks on Sentry |

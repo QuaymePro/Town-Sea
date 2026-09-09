@@ -43,10 +43,20 @@ observe.RespondError(c, status, clientMessage, err)
 - Sleone provisions a project manually and sets `SENTRY_DSN` (see
   `.env.example`). Empty DSN = reporting is a complete no-op (verified by
   test: no dials, no delays, identical behavior).
+- Integration uses the official `sentry-go/echo` middleware
+  (`Repanic: true`, `WaitForDelivery: false`): per-request hubs, panic
+  capture with stack traces, async delivery. Repanic MUST stay true —
+  the SDK swallows panics into an empty 200 when false (verified in
+  SDK source); true re-propagates to Echo's `middleware.Recover`,
+  which returns the exact same safe 500 as before. The middleware
+  order in `server.go` (Recover outer, sentryecho inner) is load-bearing.
 - Reported context is deliberately minimal: request ID, route, method,
-  user ID. **Never passwords, session tokens, keys, or bodies** — audit
-  `internal/observe/sentry.go` if this ever needs to grow.
-- Panics are reported with stack traces via the custom recover
-  middleware, which returns exactly what Echo's recover returned.
+  user ID. **BeforeSend strips cookies, auth headers, bodies, and query
+  strings from every event** (session tokens ride in cookies) — on top
+  of the SDK's own PII filtering. Audit `scrubEvent` if this ever grows.
+- Panics are reported with stack traces via the middleware chain above,
+  returning exactly what Echo's recover returned.
 - Delivery is async (SDK-buffered); `sentry.Flush` gets 2s inside the
   10s graceful-shutdown budget. A Sentry outage can never fail a request.
+- Note: the middleware starts a per-request transaction object, but
+  `TracesSampleRate` is 0 so nothing is ever sent — no APM scope creep.

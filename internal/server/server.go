@@ -53,10 +53,12 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 	e.HideBanner = true
 
 	// Middleware (order matters: request ID first so the access log line
-	// and every downstream error log share one ID; recover reports panics).
+	// and every downstream error log share one ID; Echo's Recover sits
+	// outside sentryecho so re-panicked errors get the identical 500).
 	e.Use(observe.RequestIDMiddleware())
 	e.Use(middleware.Logger())
-	e.Use(observe.Recover())
+	e.Use(middleware.Recover())
+	e.Use(observe.SentryMiddleware())
 	e.Use(middleware.Secure())
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     []string{"http://localhost:4321", "http://localhost:3000"},

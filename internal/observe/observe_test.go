@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
 
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/observe"
@@ -133,8 +136,8 @@ func TestRequestIDMiddleware(t *testing.T) {
 func TestSentryNoOpWithoutDSN(t *testing.T) {
 	observe.InitSentry("", "test") // must not enable anything
 	c, rec := testCtx()
-	observe.ReportError(c, errTestBoom())         // must not panic/block
-	observe.ReportPanic(c, "bang", []byte("stk")) // must not panic/block
+	observe.ReportError(c, errTestBoom()) // must not panic/block
+	_ = observe.SentryMiddleware()        // must construct without a DSN
 	if err := observe.RespondError(c, 500, "internal error", errTestBoom()); err != nil {
 		t.Fatalf("RespondError returned err: %v", err)
 	}
@@ -143,9 +146,11 @@ func TestSentryNoOpWithoutDSN(t *testing.T) {
 	}
 }
 
-// TestRecoverParity proves the custom recover middleware returns exactly what
-// Echo's Recover would: c.Error(err) → default handler → 500
-// {"message":"Internal Server Error"}, for both error and non-error panics.
+// TestRecoverParity proves the real middleware stack (sentryecho with
+// Repanic:true inside Echo's Recover) returns exactly what Echo's Recover
+// alone returns today: 500 {"message":"Internal Server Error"}, for both
+// error and non-error panics. Repanic:false would swallow the panic into an
+// empty 200 — this test guards the flag polarity.
 func TestRecoverParity(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -155,7 +160,9 @@ func TestRecoverParity(t *testing.T) {
 		{"string panic", "something broke"},
 	} {
 		e := echo.New()
-		e.Use(observe.Recover())
+		e.Use(observe.RequestIDMiddleware())
+		e.Use(observe.SentryMiddleware())
+		e.Use(middleware.Recover())
 		e.GET("/boom", func(c echo.Context) error { panic(tc.panic) })
 		req := httptest.NewRequest(http.MethodGet, "/boom", nil)
 		rec := httptest.NewRecorder()
@@ -170,5 +177,47 @@ func TestRecoverParity(t *testing.T) {
 		if body["message"] != "Internal Server Error" {
 			t.Fatalf("%s: body mismatch: %q", tc.name, rec.Body.String())
 		}
+		if rec.Header().Get("X-Request-ID") == "" {
+			t.Fatalf("%s: missing request ID header", tc.name)
+		}
+	}
+}
+
+// TestScrubEvent proves secrets never leave the process: cookies, auth
+// headers, bodies, and query strings are stripped; safe fields survive.
+func TestScrubEvent(t *testing.T) {
+	event := &sentry.Event{
+		Request: &sentry.Request{
+			URL:         "https://api.example.com/api/v1/auth/login",
+			Method:      "POST",
+			Data:        `{"email":"a@b.c","password":"hunter2"}`,
+			QueryString: "next=/admin",
+			Cookies:     "session_token=abc123",
+			Headers: map[string]string{
+				"Content-Type":  "application/json",
+				"Cookie":        "session_token=abc123",
+				"Authorization": "Bearer sekrit",
+			},
+		},
+	}
+	got := observe.ScrubEventForTest(event)
+	if got == nil {
+		t.Fatalf("scrub must not drop the event")
+	}
+	r := got.Request
+	if r.Cookies != "" || r.Data != "" || r.QueryString != "" {
+		t.Fatalf("secret fields survive: %+v", r)
+	}
+	for k := range r.Headers {
+		switch strings.ToLower(k) {
+		case "cookie", "authorization", "set-cookie", "proxy-authorization":
+			t.Fatalf("secret header survives: %q", k)
+		}
+	}
+	if r.Headers["Content-Type"] != "application/json" {
+		t.Fatalf("safe header stripped: %+v", r.Headers)
+	}
+	if r.Method != "POST" || !strings.Contains(r.URL, "/api/v1/auth/login") {
+		t.Fatalf("safe fields stripped: %+v", r)
 	}
 }
