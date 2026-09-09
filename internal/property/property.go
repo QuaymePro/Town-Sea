@@ -6,6 +6,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/townandsea/townandsea/internal/db"
 )
@@ -82,6 +83,9 @@ type propertyResponse struct {
 	Features          json.RawMessage `json:"features"`
 	CreatedAt         string          `json:"created_at"`
 	UpdatedAt         string          `json:"updated_at"`
+	// createdAtTime mirrors CreatedAt for server-side date filtering
+	// (matches-since logic). Unexported: never serialized.
+	createdAtTime time.Time
 }
 
 // validateCreate checks required fields and enum values.
@@ -205,9 +209,10 @@ func toResponse(p db.Property, requested string, convert func(base, target, amou
 		PriceAmount: p.PriceAmount, PriceCurrency: p.PriceCurrency, DisplayPrice: dp,
 		AddressLine: p.AddressLine, City: p.City, Region: p.Region,
 		Country: p.Country, PostalCode: p.PostalCode,
-		Features:  features,
-		CreatedAt: p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt: p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		Features:      features,
+		CreatedAt:     p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:     p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		createdAtTime: p.CreatedAt,
 	}
 	if p.Bedrooms.Valid {
 		v := p.Bedrooms.Int32

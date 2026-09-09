@@ -1,9 +1,11 @@
 package property
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -28,20 +30,26 @@ type searchFilter struct {
 	limit, offset             int32
 }
 
-// parseSearch validates query params. Incomplete geo (only some of
-// lat/lng/radius_km) is a 400 — never silently ignored. sort=distance
-// without a center falls back to newest (lenient browsable default).
+// parseSearch validates HTTP query params (thin wrapper; logic lives in
+// parseSearchParams so saved-search runs reuse the identical validation).
 func parseSearch(c echo.Context) (*searchFilter, string) {
+	return parseSearchParams(c.QueryParams())
+}
+
+// parseSearchParams validates raw values. Shared by the public Search
+// endpoint and saved-search execution — one validation, no duplication.
+func parseSearchParams(values url.Values) (*searchFilter, string) {
+	get := func(key string) string { return strings.TrimSpace(values.Get(key)) }
 	f := &searchFilter{sort: "newest", limit: 50}
 
-	if v := strings.TrimSpace(c.QueryParam("price_min")); v != "" {
+	if v := get("price_min"); v != "" {
 		n, err := strconv.ParseFloat(v, 64)
 		if err != nil || n < 0 {
 			return nil, "price_min must be a number >= 0"
 		}
 		f.priceMin = sql.NullString{String: v, Valid: true}
 	}
-	if v := strings.TrimSpace(c.QueryParam("price_max")); v != "" {
+	if v := strings.TrimSpace(values.Get("price_max")); v != "" {
 		n, err := strconv.ParseFloat(v, 64)
 		if err != nil || n < 0 {
 			return nil, "price_max must be a number >= 0"
@@ -55,42 +63,42 @@ func parseSearch(c echo.Context) (*searchFilter, string) {
 			return nil, "price_min must not exceed price_max"
 		}
 	}
-	if v := strings.ToLower(strings.TrimSpace(c.QueryParam("listing_type"))); v != "" {
+	if v := strings.ToLower(strings.TrimSpace(values.Get("listing_type"))); v != "" {
 		if !validListingTypes[v] {
 			return nil, "listing_type must be one of: sale, rent"
 		}
 		f.listingType = sql.NullString{String: v, Valid: true}
 	}
-	if v := strings.ToLower(strings.TrimSpace(c.QueryParam("property_type"))); v != "" {
+	if v := strings.ToLower(strings.TrimSpace(values.Get("property_type"))); v != "" {
 		if !validPropTypes[v] {
 			return nil, "property_type must be one of: apartment, house, villa, penthouse, land, commercial"
 		}
 		f.propertyType = sql.NullString{String: v, Valid: true}
 	}
-	if v := strings.TrimSpace(c.QueryParam("bedrooms_min")); v != "" {
+	if v := strings.TrimSpace(values.Get("bedrooms_min")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 {
 			return nil, "bedrooms_min must be an integer >= 0"
 		}
 		f.bedroomsMin = sql.NullInt32{Int32: int32(n), Valid: true}
 	}
-	if v := strings.TrimSpace(c.QueryParam("bathrooms_min")); v != "" {
+	if v := strings.TrimSpace(values.Get("bathrooms_min")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 {
 			return nil, "bathrooms_min must be an integer >= 0"
 		}
 		f.bathroomsMin = sql.NullInt32{Int32: int32(n), Valid: true}
 	}
-	if v := strings.TrimSpace(c.QueryParam("city")); v != "" {
+	if v := strings.TrimSpace(values.Get("city")); v != "" {
 		f.city = sql.NullString{String: v, Valid: true}
 	}
-	if v := strings.TrimSpace(c.QueryParam("q")); v != "" {
+	if v := strings.TrimSpace(values.Get("q")); v != "" {
 		f.keyword = sql.NullString{String: v, Valid: true}
 	}
 
-	latS := strings.TrimSpace(c.QueryParam("lat"))
-	lngS := strings.TrimSpace(c.QueryParam("lng"))
-	radS := strings.TrimSpace(c.QueryParam("radius_km"))
+	latS := strings.TrimSpace(values.Get("lat"))
+	lngS := strings.TrimSpace(values.Get("lng"))
+	radS := strings.TrimSpace(values.Get("radius_km"))
 	if latS != "" || lngS != "" || radS != "" {
 		if latS == "" || lngS == "" || radS == "" {
 			return nil, "lat, lng and radius_km must be provided together"
@@ -113,7 +121,7 @@ func parseSearch(c echo.Context) (*searchFilter, string) {
 		f.hasGeo = true
 	}
 
-	switch strings.ToLower(strings.TrimSpace(c.QueryParam("sort"))) {
+	switch strings.ToLower(strings.TrimSpace(values.Get("sort"))) {
 	case "", "newest":
 		f.sort = "newest"
 	case "price_asc":
@@ -129,12 +137,12 @@ func parseSearch(c echo.Context) (*searchFilter, string) {
 		return nil, "sort must be one of: newest, price_asc, price_desc, distance"
 	}
 
-	if v := strings.TrimSpace(c.QueryParam("limit")); v != "" {
+	if v := strings.TrimSpace(values.Get("limit")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 100 {
 			f.limit = int32(n)
 		}
 	}
-	if v := strings.TrimSpace(c.QueryParam("offset")); v != "" {
+	if v := strings.TrimSpace(values.Get("offset")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
 			f.offset = int32(n)
 		}
@@ -172,13 +180,16 @@ func rowToProperty(
 }
 
 // mapSearchRows maps the non-distance search variants (three distinct Row
-// types with identical fields) through rowToProperty + toResp.
-func mapSearchRows(h *Handler, c echo.Context, rows interface{}) []propertyResponse {
+// types with identical fields) through rowToProperty + currency conversion.
+func mapSearchRows(h *Handler, ctx context.Context, currency string, rows interface{}) []propertyResponse {
 	out := []propertyResponse{}
+	mapOne := func(p db.Property) propertyResponse {
+		return h.toRespWithCurrency(ctx, currency, p)
+	}
 	switch rs := rows.(type) {
 	case []db.SearchPropertiesRow:
 		for _, r := range rs {
-			out = append(out, h.toResp(c, rowToProperty(
+			out = append(out, mapOne(rowToProperty(
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
@@ -187,7 +198,7 @@ func mapSearchRows(h *Handler, c echo.Context, rows interface{}) []propertyRespo
 		}
 	case []db.SearchPropertiesByPriceAscRow:
 		for _, r := range rs {
-			out = append(out, h.toResp(c, rowToProperty(
+			out = append(out, mapOne(rowToProperty(
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
@@ -196,7 +207,7 @@ func mapSearchRows(h *Handler, c echo.Context, rows interface{}) []propertyRespo
 		}
 	case []db.SearchPropertiesByPriceDescRow:
 		for _, r := range rs {
-			out = append(out, h.toResp(c, rowToProperty(
+			out = append(out, mapOne(rowToProperty(
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
@@ -204,7 +215,7 @@ func mapSearchRows(h *Handler, c echo.Context, rows interface{}) []propertyRespo
 			)))
 		}
 	}
-	return h.attachCovers(c.Request().Context(), out)
+	return h.attachCovers(ctx, out)
 }
 
 // Search GET /api/v1/properties/search — public, published-only, combinable
@@ -217,7 +228,19 @@ func (h *Handler) Search(c echo.Context) error {
 		return observe.RespondError(c, http.StatusBadRequest, msg, nil)
 	}
 	ctx := c.Request().Context()
+	out, sortUsed, err := h.execSearch(ctx, f, c.QueryParam("currency"))
+	if err != nil {
+		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
+	}
+	return c.JSON(http.StatusOK, map[string]interface{}{
+		"properties": out, "limit": f.limit, "offset": f.offset, "sort": sortUsed,
+	})
+}
 
+// execSearch runs a validated filter without HTTP concerns. Shared by the
+// public Search endpoint and saved-search execution (Stage-10) — one code
+// path, not duplicated logic.
+func (h *Handler) execSearch(ctx context.Context, f *searchFilter, currency string) ([]propertyResponse, string, error) {
 	if f.hasGeo {
 		rows, err := h.q.SearchPropertiesByDistance(ctx, db.SearchPropertiesByDistanceParams{
 			Limit: f.limit, Offset: f.offset,
@@ -228,73 +251,68 @@ func (h *Handler) Search(c echo.Context) error {
 			City: f.city, Keyword: f.keyword,
 		})
 		if err != nil {
-			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
+			return nil, "", err
 		}
 		out := make([]propertyResponse, 0, len(rows))
 		for _, r := range rows {
-			p := db.Property{
-				ID: r.ID, AgentID: r.AgentID, Title: r.Title, Description: r.Description,
-				ListingType: r.ListingType, Status: r.Status, PropertyType: r.PropertyType,
-				PriceAmount: r.PriceAmount, PriceCurrency: r.PriceCurrency,
-				Bedrooms: r.Bedrooms, Bathrooms: r.Bathrooms,
-				AreaValue: r.AreaValue, AreaUnit: r.AreaUnit,
-				AddressLine: r.AddressLine, City: r.City, Region: r.Region,
-				Country: r.Country, PostalCode: r.PostalCode,
-				Latitude: r.Latitude, Longitude: r.Longitude,
-				Features: r.Features, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-			}
-			resp := h.toResp(c, p)
+			p := rowToProperty(
+				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
+				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
+				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
+				r.Features, r.CreatedAt, r.UpdatedAt,
+			)
+			resp := h.toRespWithCurrency(ctx, currency, p)
 			d := r.DistanceMeters
 			resp.DistanceMeters = &d
 			out = append(out, resp)
 		}
-		out = h.attachCovers(c.Request().Context(), out)
-		return c.JSON(http.StatusOK, map[string]interface{}{
-			"properties": out, "limit": f.limit, "offset": f.offset, "sort": "distance",
-		})
+		out = h.attachCovers(ctx, out)
+		return out, "distance", nil
 	}
 
 	var out []propertyResponse
 	sortUsed := f.sort
+	var err error
 	switch f.sort {
 	case "price_asc":
-		rows, err := h.q.SearchPropertiesByPriceAsc(ctx, db.SearchPropertiesByPriceAscParams{
+		var rows []db.SearchPropertiesByPriceAscRow
+		rows, err = h.q.SearchPropertiesByPriceAsc(ctx, db.SearchPropertiesByPriceAscParams{
 			Limit: f.limit, Offset: f.offset,
 			PriceMin: f.priceMin, PriceMax: f.priceMax,
 			ListingType: f.listingType, PropertyType: f.propertyType,
 			BedroomsMin: f.bedroomsMin, BathroomsMin: f.bathroomsMin,
 			City: f.city, Keyword: f.keyword,
 		})
-		if err != nil {
-			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
+		if err == nil {
+			out = mapSearchRows(h, ctx, currency, rows)
 		}
-		out = mapSearchRows(h, c, rows)
 	case "price_desc":
-		rows, err := h.q.SearchPropertiesByPriceDesc(ctx, db.SearchPropertiesByPriceDescParams{
+		var rows []db.SearchPropertiesByPriceDescRow
+		rows, err = h.q.SearchPropertiesByPriceDesc(ctx, db.SearchPropertiesByPriceDescParams{
 			Limit: f.limit, Offset: f.offset,
 			PriceMin: f.priceMin, PriceMax: f.priceMax,
 			ListingType: f.listingType, PropertyType: f.propertyType,
 			BedroomsMin: f.bedroomsMin, BathroomsMin: f.bathroomsMin,
 			City: f.city, Keyword: f.keyword,
 		})
-		if err != nil {
-			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
+		if err == nil {
+			out = mapSearchRows(h, ctx, currency, rows)
 		}
-		out = mapSearchRows(h, c, rows)
 	default:
-		rows, err := h.q.SearchProperties(ctx, db.SearchPropertiesParams{
+		var rows []db.SearchPropertiesRow
+		rows, err = h.q.SearchProperties(ctx, db.SearchPropertiesParams{
 			Limit: f.limit, Offset: f.offset,
 			PriceMin: f.priceMin, PriceMax: f.priceMax,
 			ListingType: f.listingType, PropertyType: f.propertyType,
 			BedroomsMin: f.bedroomsMin, BathroomsMin: f.bathroomsMin,
 			City: f.city, Keyword: f.keyword,
 		})
-		if err != nil {
-			return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
+		if err == nil {
+			out = mapSearchRows(h, ctx, currency, rows)
 		}
-		out = mapSearchRows(h, c, rows)
 	}
-	return c.JSON(http.StatusOK, map[string]interface{}{
-		"properties": out, "limit": f.limit, "offset": f.offset, "sort": sortUsed,
-	})
+	if err != nil {
+		return nil, "", err
+	}
+	return out, sortUsed, nil
 }

@@ -67,9 +67,16 @@ func (h *Handler) convertPrice(ctx context.Context, base, target, amountStr stri
 }
 
 func (h *Handler) toResp(c echo.Context, p db.Property) propertyResponse {
-	requested := strings.ToUpper(strings.TrimSpace(c.QueryParam("currency")))
+	return h.toRespWithCurrency(c.Request().Context(), c.QueryParam("currency"), p)
+}
+
+// toRespWithCurrency is the context/currency-explicit variant used by saved
+// search execution (no HTTP request in scope). toResp delegates to it so the
+// public endpoint and saved runs share one mapping path.
+func (h *Handler) toRespWithCurrency(ctx context.Context, currency string, p db.Property) propertyResponse {
+	requested := strings.ToUpper(strings.TrimSpace(currency))
 	return toResponse(p, requested, func(base, target, amount string) (float64, bool) {
-		return h.convertPrice(c.Request().Context(), base, target, amount)
+		return h.convertPrice(ctx, base, target, amount)
 	})
 }
 
