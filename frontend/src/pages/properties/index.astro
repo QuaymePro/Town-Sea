@@ -40,11 +40,11 @@ import Layout from '../../layouts/Layout.astro';
       </div>
 
       <div class="mt-4 gap-6 lg:grid lg:grid-cols-[300px_minmax(0,1fr)]">
-        <!-- Backdrop (mobile) -->
-        <div id="drawer-bg" class="hidden fixed inset-0 z-30 bg-black/40 lg:hidden"></div>
+        <!-- Backdrop (mobile). z-[1100] sits above Leaflet panes/controls (up to z-1000). See LESSONS_LEARNED.md. -->
+        <div id="drawer-bg" class="hidden fixed inset-0 z-[1100] bg-black/40 lg:hidden"></div>
 
-        <!-- Filter panel: drawer on mobile, sidebar on desktop -->
-        <aside id="filters-panel" class="fixed inset-y-0 left-0 z-40 w-80 max-w-[85vw] -translate-x-full overflow-y-auto bg-white p-5 shadow-xl transition-transform lg:static lg:z-auto lg:w-auto lg:max-w-none lg:translate-x-0 lg:rounded-2xl lg:shadow-sm lg:ring-1 lg:ring-neutral-200">
+        <!-- Filter panel: drawer on mobile, sidebar on desktop. z-[1200] above Leaflet AND the backdrop. -->
+        <aside id="filters-panel" class="fixed inset-y-0 left-0 z-[1200] w-80 max-w-[85vw] -translate-x-full overflow-y-auto bg-white p-5 shadow-xl transition-transform lg:static lg:z-auto lg:w-auto lg:max-w-none lg:translate-x-0 lg:rounded-2xl lg:shadow-sm lg:ring-1 lg:ring-neutral-200">
           <div class="flex items-center justify-between">
             <h2 class="text-lg font-semibold">Filters <span id="badge" class="hidden ml-1 rounded-full bg-amber-100 px-2 text-xs font-bold text-amber-800"></span></h2>
             <button id="drawer-close" class="rounded-lg px-3 py-2 text-sm text-neutral-500 hover:bg-neutral-100 lg:hidden">✕ Close</button>

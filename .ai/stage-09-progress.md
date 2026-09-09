@@ -9,6 +9,7 @@
 | C | Property detail page | DONE | — | ✅ PASS | features list, agent ref, single-pin map; draft 401 live; inquiry E2E live |
 | D | Agent dashboard | DONE | — | ✅ PASS | /mine session-scoped live (own draft visible); status filter client-side; edit = placeholder |
 | E | Component architecture | DONE | — | ✅ PASS | vanilla-TS + shared lib modules; documented in contract |
+| HOTFIX | Map z-index overlay | DONE | — | ✅ PASS | drawer z-1200 + backdrop z-1100 above Leaflet z-1000; verified in built CSS |
 
 ## Commits
 

@@ -1,0 +1,56 @@
+# Lessons Learned — Town&Sea (read at session start)
+
+Running log of mistakes that cost real debugging time. Read this file at the
+start of every session, alongside the stage contract and progress log.
+
+## Frontend / UI
+
+1. **Leaflet containers have high z-index; overlay UI must sit above them.**
+   Leaflet panes/controls use z-index up to 1000 inside the root stacking
+   context. Any drawer, modal, bottom-sheet, or backdrop placed over a map
+   needs an explicitly higher stacking context (e.g. Tailwind arbitrary
+   `z-[1100]` backdrop / `z-[1200]` drawer). Never assume `z-40`/`z-50`
+   beats a map. (Stage-09 hotfix.)
+2. **Never round-trip UTF-8 files through PowerShell 5.1 cmdlets**
+   (`Get-Content`/`Set-Content`/`WriteAllText` without `-Encoding utf8`).
+   PS 5.1 defaults to ANSI and silently mojibakes non-ASCII characters
+   (`·` → `Â·`). Use the `edit` tool for file modifications, or Python
+   with explicit `encoding='utf-8'`. Verify with a byte-level scan after
+   any bulk edit. (Stage-09.)
+3. **Match the REAL backend query-param names, not prompt shorthand.**
+   Prompt examples (`min_price`, `radius`) may differ from the actual API
+   (`price_min`, `radius_km`). Always re-read the backend parser before
+   wiring frontend params — mismatches fail silently (unknown params are
+   ignored). (Stage-09: filters would have silently no-op'd.)
+
+## Backend / Go
+
+4. **sqlc matches the table model ONLY when selected columns are in table
+   order.** A new column appended via migration must go last in every
+   SELECT/RETURNING list, or sqlc emits `XxxRow` structs and the build
+   breaks. (Stage-05.)
+5. **Go methods may not introduce type parameters; field access on type
+   parameters is illegal.** Use explicit converter functions, not generics,
+   for mapping sqlc Row structs. (Stage-05.)
+6. **Import cycles: `observe`-style shared packages must not import the
+   packages they serve.** Use a minimal interface + method on the other
+   side (e.g. `GetAuthID`) and pin shared string constants with a test.
+   (Stage-08.)
+
+## Verification / Process
+
+7. **Run integration suites serially (`-p 1`).** Parallel packages sharing
+   one dev DB interfere (table wipes) — a pre-existing test-isolation
+   flaw, not a code regression. (All stages.)
+8. **Always re-verify `gofmt -l .` empty + full suite AFTER the last edit.**
+   Stale background-job results predate later edits; only the final state
+   counts. (Standing rule.)
+9. **Commit per section, verify generated-code diffs explicitly.**
+   `sqlc generate` after a schema change silently modifies EXISTING
+   generated files — `git status -- internal/db/` after every generate,
+   or CI's sqlc-verify fails. (Stage-07.)
+10. **Windows specifics:** `npm ci` ENOTEMPTY lock (kill node, clean
+    node_modules, retry); Defender quarantines fresh Go exes (use
+    `go run` for live checks); PowerShell has no `grep`/`sed`/`tail`.
+11. **Honest reporting:** SKIPPED-with-reason and NOT-VERIFIED beat
+    assumed-green. Never claim a check without its actual output.
