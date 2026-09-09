@@ -97,6 +97,20 @@ type PropertyMedium struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+// Stage-10: user-saved property search criteria with alert bookkeeping.
+type SavedSearch struct {
+	ID     uuid.UUID `json:"id"`
+	UserID uuid.UUID `json:"user_id"`
+	Name   string    `json:"name"`
+	// Stage-05 query-param names/values (price_min, city, lat/lng/radius_km, ...). Unknown keys ignored on run.
+	Filters  json.RawMessage `json:"filters"`
+	IsActive bool            `json:"is_active"`
+	// Baseline for new-match detection. Set at creation; advanced only after a successful digest send.
+	LastAlertSentAt sql.NullTime `json:"last_alert_sent_at"`
+	CreatedAt       time.Time    `json:"created_at"`
+	UpdatedAt       time.Time    `json:"updated_at"`
+}
+
 // Tracks applied schema versions for audit and reproducibility.
 type SchemaVersion struct {
 	ID          int32          `json:"id"`
