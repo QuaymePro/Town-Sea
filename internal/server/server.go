@@ -31,6 +31,8 @@ type Server struct {
 	q    *db.Queries
 	// notifyProc is nil unless SMTP is configured (Stage-07).
 	notifyProc *notify.Processor
+	// alertProc is nil unless SMTP is configured (Stage-10).
+	alertProc *property.AlertProcessor
 }
 
 // New creates a configured Server instance. If db is nil, auth routes are still
@@ -153,32 +155,61 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		inqRW.Use(auth.RequireRole("agent", "admin"))
 		inqRW.GET("/:id", lh.GetInquiry)
 
+		// Stage-10: saved searches (any authenticated role, including
+		// clients — ownership is per-user, enforced in handlers).
+		savedRW := v1.Group("/saved-searches")
+		savedRW.Use(auth.RequireAuth())
+		savedRW.POST("", ph.CreateSavedSearch)
+		savedRW.GET("", ph.ListSavedSearches)
+		savedRW.GET("/:id", ph.GetSavedSearch)
+		savedRW.PUT("/:id", ph.UpdateSavedSearch)
+		savedRW.DELETE("/:id", ph.DeleteSavedSearch)
+		savedRW.POST("/:id/run", ph.RunSavedSearch)
+		savedRW.GET("/:id/matches", ph.SavedSearchMatches)
+
 		// Stage-07: outbox processor (in-process ticker goroutine). Started
 		// only when an SMTP relay is configured; otherwise logged once and
 		// skipped — no dials, no sends, nothing to shut down.
 		srv := &Server{echo: e, cfg: cfg, db: sqlDB, q: q}
 		srv.notifyProc = startNotifier(q, cfg)
+		srv.alertProc = startAlerter(q, ph, cfg)
 		return srv, nil
 	}
 
 	return &Server{echo: e, cfg: cfg, db: sqlDB, q: q}, nil
 }
 
-// startNotifier wires the notification processor or explains why it stays
-// off. Returned processor may be nil (SMTP unconfigured).
-func startNotifier(q *db.Queries, cfg *config.Config) *notify.Processor {
+// startAlerter wires the saved-search alert processor. Same SMTP gating as
+// the notifier: no relay, no goroutine. Shares the sender construction.
+func startAlerter(q *db.Queries, ph *property.Handler, cfg *config.Config) *property.AlertProcessor {
 	if cfg.SMTPHost == "" {
-		slog.Info("server: notifications disabled (SMTP_HOST not set)")
+		slog.Info("server: saved-search alerts disabled (SMTP_HOST not set)")
 		return nil
 	}
-	sender := notify.NewSMTP(notify.SMTPConfig{
+	proc := property.NewAlertProcessor(q, ph, newSMTPSender(cfg), cfg.AppBaseURL, slog.Default(), cfg.AlertInterval)
+	proc.Start(context.Background())
+	slog.Info("server: saved-search alert processor started", "interval", cfg.AlertInterval.String())
+	return proc
+}
+
+// newSMTPSender builds the shared relay sender from configuration.
+func newSMTPSender(cfg *config.Config) notify.Sender {
+	return notify.NewSMTP(notify.SMTPConfig{
 		Host:     cfg.SMTPHost,
 		Port:     cfg.SMTPPort,
 		Username: cfg.SMTPUsername,
 		Password: cfg.SMTPPassword,
 		From:     cfg.SMTPFromAddress,
 	})
-	proc := notify.NewProcessor(q, sender, cfg.AppBaseURL, slog.Default())
+}
+
+// startNotifier wires the notification processor (nil when SMTP unconfigured).
+func startNotifier(q *db.Queries, cfg *config.Config) *notify.Processor {
+	if cfg.SMTPHost == "" {
+		slog.Info("server: notifications disabled (SMTP_HOST not set)")
+		return nil
+	}
+	proc := notify.NewProcessor(q, newSMTPSender(cfg), cfg.AppBaseURL, slog.Default())
 	proc.Start(context.Background())
 	slog.Info("server: notification processor started", "interval", notify.DefaultInterval.String())
 	return proc
@@ -217,12 +248,15 @@ func (s *Server) Start() error {
 	return s.echo.Start(s.cfg.ListenAddr)
 }
 
-// Shutdown gracefully shuts down the server, stopping the notification
-// processor first (Stage-00 graceful pattern reused: caller supplies the
+// Shutdown gracefully shuts down the server, stopping the background
+// processors first (Stage-00 graceful pattern reused: caller supplies the
 // timeout context). Buffered Sentry events get a bounded flush window.
 func (s *Server) Shutdown(ctx context.Context) error {
 	if s.notifyProc != nil {
 		s.notifyProc.Stop()
+	}
+	if s.alertProc != nil {
+		s.alertProc.Stop()
 	}
 	observe.FlushOnShutdown()
 	return s.echo.Shutdown(ctx)

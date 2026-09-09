@@ -9,9 +9,11 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds all application configuration.
@@ -46,6 +48,11 @@ type Config struct {
 	SMTPFromAddress string
 	// Public base URL of the web frontend, used for links in emails.
 	AppBaseURL string
+
+	// Saved-search alert processor interval (Stage-10). Parsed as a
+	// duration string ("15m"); invalid or missing values fall back to
+	// the default. Never zero: non-positive values also fall back.
+	AlertInterval time.Duration
 }
 
 // Load reads configuration from environment variables.
@@ -69,6 +76,8 @@ func Load() (*Config, error) {
 		SMTPPassword:    os.Getenv("SMTP_PASSWORD"),
 		SMTPFromAddress: os.Getenv("SMTP_FROM_ADDRESS"),
 		AppBaseURL:      strings.TrimSuffix(getEnv("APP_BASE_URL", "http://localhost:4321"), "/"),
+
+		AlertInterval: getEnvDuration("ALERT_INTERVAL", 15*time.Minute),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -112,6 +121,19 @@ func getEnvInt(key string, fallback int) int {
 		if i, err := strconv.Atoi(v); err == nil {
 			return i
 		}
+	}
+	return fallback
+}
+
+// getEnvDuration parses a duration string ("15m", "1h"). Invalid, missing,
+// or non-positive values warn + fall back — a broken interval must never
+// disable or spin the processor.
+func getEnvDuration(key string, fallback time.Duration) time.Duration {
+	if v := os.Getenv(key); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+		slog.Warn("config: invalid duration, using default", "key", key, "value", v, "default", fallback.String())
 	}
 	return fallback
 }
