@@ -8,7 +8,7 @@
 | B | Request ID middleware | DONE | 75d082e | ✅ PASS | UUIDv7, header + dual context, access-log correlation by construction |
 | C | Centralized error helper + retrofit | DONE | accce29/8817746/c661645/48e9631 | ✅ PASS | auth/ratelimit/property/media/search/lead done; unit+integration green, zero assertion changes |
 | D | Sentry integration | DONE | 75d082e | ✅ PASS | SDK v0.49.0, DSN-gated no-op tested, async transport verified in source, recover parity tested |
-| E | Regression verification | IN PROGRESS | — | — | unit+integration green; live 5 scenarios byte-exact + ID-correlated; final sweep running |
+| E | Regression verification | DONE | E-commit | ✅ PASS | unit+integration parity; 6 live scenarios byte-exact + ID-correlated; cross-agent 403 live |
 
 ## Commits
 
