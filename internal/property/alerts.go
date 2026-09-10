@@ -116,11 +116,15 @@ type digestSearch struct {
 // processOnce checks every active saved search and emails per-user digests.
 // A panicking search is isolated: logged, skipped, others continue.
 func (p *AlertProcessor) processOnce(ctx context.Context) {
+	p.log.Info("alerts: checking saved searches")
+
 	searches, err := p.q.ListActiveSavedSearches(ctx)
 	if err != nil {
 		p.log.Error("alerts: list active", "error", err.Error())
 		return
 	}
+	p.log.Info("alerts: found active searches", "count", len(searches))
+
 	byUser := map[uuid.UUID][]digestSearch{}
 	// userMeta avoids extra user lookups during grouping.
 	for _, s := range searches {
@@ -144,6 +148,8 @@ func (p *AlertProcessor) processOnce(ctx context.Context) {
 			byUser[s.UserID] = append(byUser[s.UserID], digestSearch{saved: s, props: matches})
 		}()
 	}
+	p.log.Info("alerts: found matches for users", "user_count", len(byUser))
+
 	for userID, items := range byUser {
 		p.sendDigest(ctx, userID, items)
 	}
@@ -155,6 +161,8 @@ func (p *AlertProcessor) processOnce(ctx context.Context) {
 // send but before touch re-sends next pass — same accepted tradeoff as
 // Stage-07, documented).
 func (p *AlertProcessor) sendDigest(ctx context.Context, userID uuid.UUID, items []digestSearch) {
+	p.log.Info("alerts: sending digest", "user_id", userID.String(), "search_count", len(items))
+
 	user, err := p.q.GetUserByID(ctx, userID)
 	if err != nil {
 		p.log.Error("alerts: user lookup failed", "user_id", userID.String(), "error", err.Error())
@@ -175,6 +183,8 @@ func (p *AlertProcessor) sendDigest(ctx context.Context, userID uuid.UUID, items
 			p.log.Error("alerts: touch baseline failed", "saved_search_id", it.saved.ID.String(), "error", err.Error())
 		}
 	}
+
+	p.log.Info("alerts: digest sent successfully", "user_id", userID.String())
 }
 
 // buildDigest renders subject + plain-text + HTML for one user's digest.
