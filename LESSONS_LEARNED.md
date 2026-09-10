@@ -54,3 +54,19 @@ start of every session, alongside the stage contract and progress log.
     `go run` for live checks); PowerShell has no `grep`/`sed`/`tail`.
 11. **Honest reporting:** SKIPPED-with-reason and NOT-VERIFIED beat
     assumed-green. Never claim a check without its actual output.
+
+## Email / External services
+
+12. **Resend free tier restricts recipients (Stage-10 live verification).**
+    Symptom: sends fail with `550 You can only send testing emails to
+    your own email address`. Root cause: without a verified sending
+    domain, Resend's free tier delivers only to the account owner's
+    address; anything else is rejected with SMTP 550. Dev workaround:
+    use the account owner's email as the recipient (Stage-10 moved
+    saved searches to the Resend-verified user's account to prove the
+    pipeline end-to-end). Proper fix: verify a domain at
+    resend.com/domains, add Resend's DNS records, then set
+    `SMTP_FROM_ADDRESS` to an address on that domain. NOT a code bug:
+    the alert processor leaves `last_alert_sent_at` untouched on failed
+    sends, so the next tick re-attempts (intended "under-send, never
+    double-send" tradeoff).
