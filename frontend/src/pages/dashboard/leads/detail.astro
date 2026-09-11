@@ -1,0 +1,345 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+---
+
+<Layout title="Lead — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-3xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Lead</h1>
+          <p id="sub" class="mt-1 text-sm text-neutral-500">Loading…</p>
+        </div>
+        <a href="/dashboard/leads" class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm hover:bg-neutral-50">← All leads</a>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an agent to view leads.
+      </div>
+
+      <div id="notfound" class="hidden mt-4 rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-neutral-200">
+        <p class="text-lg font-semibold">Lead not found</p>
+        <p class="mt-1 text-sm text-neutral-500">It may have been removed, or it may belong to another agent.</p>
+        <a href="/dashboard/leads" class="mt-4 inline-block rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white">Back to leads</a>
+      </div>
+
+      <div id="detail" class="hidden">
+        <div class="mt-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 md:p-6">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h2 id="l-name" class="text-xl font-semibold"></h2>
+              <p class="mt-1 text-sm text-neutral-500">
+                <a id="l-email" href="#" class="text-neutral-900 underline"></a>
+                <button id="copy-email" type="button" class="ml-1 rounded border border-neutral-300 px-2 py-0.5 text-xs hover:bg-neutral-50" title="Copy email">copy</button>
+              </p>
+              <p id="l-phone" class="mt-1 hidden text-sm text-neutral-500"></p>
+            </div>
+            <span id="l-status" class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"></span>
+          </div>
+          <p id="l-meta" class="mt-2 text-xs text-neutral-400"></p>
+          <div class="mt-4 flex flex-wrap gap-2 text-sm">
+            <button id="btn-status" type="button" class="rounded-lg bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-800">Change status</button>
+            <button id="btn-reassign" type="button" class="hidden rounded-lg border border-neutral-300 px-4 py-2 hover:bg-neutral-50">Reassign (admin)</button>
+          </div>
+        </div>
+
+        <div class="mt-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 md:p-6">
+          <h2 class="text-lg font-semibold">Inquiry history <span class="text-sm font-normal text-neutral-400">oldest first</span></h2>
+          <div id="history" class="mt-3 space-y-3"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Status modal (Stage-11A pattern) -->
+  <div id="st-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="st-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Change status">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Change status</h2>
+      <div class="mt-3 space-y-2 text-sm" id="st-options"></div>
+      <p id="st-error" class="hidden mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="st-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="st-confirm" type="button" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reassign modal (admin) -->
+  <div id="ra-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="ra-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Reassign lead">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Reassign this lead</h2>
+      <p class="mt-1 text-sm text-neutral-500">Agents are the ones holding leads right now. Paste any agent UUID for someone new.</p>
+      <label class="mt-3 block text-xs font-medium text-neutral-600" for="ra-agent">Agent</label>
+      <select id="ra-agent" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 font-mono text-sm"></select>
+      <label class="mt-3 block text-xs font-medium text-neutral-600" for="ra-uuid">…or agent UUID</label>
+      <input id="ra-uuid" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 font-mono text-sm" placeholder="uuid of the agent" />
+      <p id="ra-error" class="hidden mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="ra-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="ra-confirm" type="button" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Reassign</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 z-[1400] -translate-x-1/2 rounded-xl bg-neutral-900 px-4 py-3 text-sm text-white shadow-lg"></div>
+
+  <script>
+    import { getMe, getLead, patchLead, listLeads, getProperty, httpStatus, type LeadDetail } from '../../../lib/api';
+    import { escapeHtml } from '../../../lib/format';
+
+    const STATUSES = [
+      { v: 'new', hint: 'just arrived, untouched' },
+      { v: 'contacted', hint: 'you reached out' },
+      { v: 'qualified', hint: 'genuine opportunity' },
+      { v: 'closed', hint: 'done, won or lost' },
+    ] as const;
+    const badge: Record<string, string> = {
+      new: 'bg-blue-100 text-blue-800',
+      contacted: 'bg-yellow-100 text-yellow-800',
+      qualified: 'bg-green-100 text-green-800',
+      closed: 'bg-neutral-200 text-neutral-600',
+    };
+
+    const id = new URLSearchParams(location.search).get('id') || '';
+    let lead: LeadDetail | null = null;
+    let isAdmin = false;
+    const thumbs = new Map<string, string | null>();
+
+    const toastEl = document.getElementById('toast')!;
+    function toast(msg: string) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      setTimeout(() => toastEl.classList.add('hidden'), 4000);
+    }
+    function showNotFound() {
+      document.getElementById('notfound')!.classList.remove('hidden');
+      document.getElementById('sub')!.textContent = '';
+    }
+    function paintStatus(s: string) {
+      const b = document.getElementById('l-status')!;
+      b.textContent = s;
+      b.className = `shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${badge[s] || 'bg-neutral-100 text-neutral-600'}`;
+    }
+
+    async function thumbFor(propertyId: string | null | undefined): Promise<string | null> {
+      if (!propertyId) return null;
+      if (thumbs.has(propertyId)) return thumbs.get(propertyId)!;
+      try {
+        const p = await getProperty(propertyId);
+        const t = p.cover_thumbnail_url || null;
+        thumbs.set(propertyId, t);
+        return t;
+      } catch {
+        thumbs.set(propertyId, null);
+        return null;
+      }
+    }
+
+    async function renderHistory() {
+      const box = document.getElementById('history')!;
+      box.innerHTML = '';
+      if (!lead || !lead.inquiries.length) {
+        box.innerHTML = '<p class="text-sm text-neutral-500">No inquiries yet.</p>';
+        return;
+      }
+      // Chronological as returned (oldest first); thumbnails best-effort.
+      const thumbsArr = await Promise.all(lead.inquiries.map((q) => thumbFor(q.property_id)));
+      lead.inquiries.forEach((q, i) => {
+        const t = thumbsArr[i];
+        const el = document.createElement('div');
+        el.className = 'flex gap-3 rounded-xl ring-1 ring-neutral-200 p-3';
+        el.innerHTML = `
+          ${t ? `<img src="${escapeHtml(t)}" alt="" class="h-16 w-20 shrink-0 rounded-lg object-cover" loading="lazy" />` : ''}
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium">${
+              q.property_id
+                ? `<a href="/properties/detail?id=${q.property_id}" class="underline">${escapeHtml(q.property_title || 'View property')}</a>`
+                : '<span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">General inquiry</span>'
+            }</p>
+            <p class="mt-1 text-sm text-neutral-700">${escapeHtml(q.message)}</p>
+            <p class="mt-1 text-xs text-neutral-400">${new Date(q.created_at).toLocaleString()}</p>
+          </div>`;
+        box.appendChild(el);
+      });
+    }
+
+    // --- status modal ---
+    function openStatus() {
+      const box = document.getElementById('st-options')!;
+      box.innerHTML = '';
+      for (const s of STATUSES) {
+        const lab = document.createElement('label');
+        lab.className = 'flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2';
+        lab.innerHTML = `<input type="radio" name="st" value="${s.v}" class="h-4 w-4" ${lead?.status === s.v ? 'checked' : ''} /> ${s.v} <span class="text-neutral-500">— ${s.hint}</span>`;
+        box.appendChild(lab);
+      }
+      document.getElementById('st-error')!.classList.add('hidden');
+      document.getElementById('st-bg')!.classList.remove('hidden');
+      document.getElementById('st-modal')!.classList.remove('hidden');
+    }
+    function closeStatus() {
+      document.getElementById('st-bg')!.classList.add('hidden');
+      document.getElementById('st-modal')!.classList.add('hidden');
+    }
+    document.getElementById('btn-status')!.addEventListener('click', openStatus);
+    document.getElementById('st-cancel')!.addEventListener('click', closeStatus);
+    document.getElementById('st-bg')!.addEventListener('click', closeStatus);
+    document.getElementById('st-confirm')!.addEventListener('click', async () => {
+      if (!lead) return;
+      const next = (document.querySelector('input[name="st"]:checked') as HTMLInputElement)?.value;
+      if (!next || next === lead.status) {
+        closeStatus();
+        return;
+      }
+      const btn = document.getElementById('st-confirm') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        const updated = await patchLead(lead.id, { status: next });
+        lead = { ...lead, status: updated.status };
+        paintStatus(updated.status);
+        closeStatus();
+        toast('Status updated.');
+      } catch (err: any) {
+        const box = document.getElementById('st-error')!;
+        box.textContent = err.message || 'Could not change status.';
+        box.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // --- reassign (admin) ---
+    function openReassign(known: Array<{ id: string; label: string }>) {
+      const sel = document.getElementById('ra-agent') as HTMLSelectElement;
+      sel.innerHTML = '';
+      for (const a of known) {
+        const o = document.createElement('option');
+        o.value = a.id;
+        o.textContent = a.label;
+        sel.appendChild(o);
+      }
+      (document.getElementById('ra-uuid') as HTMLInputElement).value = '';
+      document.getElementById('ra-error')!.classList.add('hidden');
+      document.getElementById('ra-bg')!.classList.remove('hidden');
+      document.getElementById('ra-modal')!.classList.remove('hidden');
+    }
+    function closeReassign() {
+      document.getElementById('ra-bg')!.classList.add('hidden');
+      document.getElementById('ra-modal')!.classList.add('hidden');
+    }
+    document.getElementById('btn-reassign')!.addEventListener('click', async () => {
+      // Agent set comes from a bounded leads fetch (no user-list endpoint exists).
+      let known: Array<{ id: string; label: string }> = [];
+      try {
+        const body = await listLeads(100, 0);
+        const ids = new Map<string, number>();
+        for (const l of body.leads) {
+          if (l.agent_id) ids.set(l.agent_id, (ids.get(l.agent_id) ?? 0) + 1);
+        }
+        known = [...ids.entries()].map(([aid, n]) => ({ id: aid, label: `${aid.slice(0, 8)}… (${n})` }));
+      } catch { /* dropdown stays empty, UUID fallback remains */ }
+      openReassign(known);
+    });
+    document.getElementById('ra-cancel')!.addEventListener('click', closeReassign);
+    document.getElementById('ra-bg')!.addEventListener('click', closeReassign);
+    document.getElementById('ra-confirm')!.addEventListener('click', async () => {
+      if (!lead) return;
+      const manual = (document.getElementById('ra-uuid') as HTMLInputElement).value.trim();
+      const sel = (document.getElementById('ra-agent') as HTMLSelectElement).value;
+      const target = manual || sel;
+      if (!target) {
+        const box = document.getElementById('ra-error')!;
+        box.textContent = 'Pick an agent or paste an agent UUID.';
+        box.classList.remove('hidden');
+        return;
+      }
+      const btn = document.getElementById('ra-confirm') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        const updated = await patchLead(lead.id, { agent_id: target });
+        lead = { ...lead, agent_id: updated.agent_id };
+        paintMeta();
+        closeReassign();
+        toast('Lead reassigned.');
+      } catch (err: any) {
+        const box = document.getElementById('ra-error')!;
+        box.textContent = err.message || 'Could not reassign.';
+        box.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('copy-email')!.addEventListener('click', async () => {
+      if (!lead) return;
+      try {
+        await navigator.clipboard.writeText(lead.email);
+        toast('Email copied.');
+      } catch {
+        toast(lead.email);
+      }
+    });
+
+    function paintMeta() {
+      if (!lead) return;
+      document.getElementById('l-meta')!.textContent =
+        `source: ${lead.source} · ${lead.inquiries.length} inquiries · first seen ${new Date(lead.created_at).toLocaleDateString()}` +
+        (isAdmin ? ` · agent: ${(lead.agent_id || 'unassigned').slice(0, 8)}` : '');
+    }
+
+    async function boot() {
+      if (!id) {
+        showNotFound();
+        return;
+      }
+      const me = await getMe();
+      if (!me) {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      if (me.role !== 'agent' && me.role !== 'admin') {
+        document.getElementById('auth-note')!.innerHTML =
+          'An <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account is required to view leads.';
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      isAdmin = me.role === 'admin';
+      let d: LeadDetail;
+      try {
+        d = await getLead(id);
+      } catch (err: any) {
+        if (httpStatus(err) === 401) document.getElementById('auth-note')!.classList.remove('hidden');
+        else showNotFound(); // 403 and 404 share one screen: never leak existence
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      if (!isAdmin && d.agent_id !== me.id) {
+        showNotFound();
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      lead = d;
+      document.getElementById('l-name')!.textContent = d.name;
+      const mail = document.getElementById('l-email') as HTMLAnchorElement;
+      mail.textContent = d.email;
+      mail.href = `mailto:${d.email}`;
+      const ph = document.getElementById('l-phone')!;
+      if (d.phone) {
+        ph.innerHTML = `☎ <a href="tel:${escapeHtml(d.phone)}" class="underline">${escapeHtml(d.phone)}</a>`;
+        ph.classList.remove('hidden');
+      }
+      paintStatus(d.status);
+      paintMeta();
+      document.getElementById('sub')!.textContent = `${d.inquiries.length} inquiries`;
+      if (isAdmin) document.getElementById('btn-reassign')!.classList.remove('hidden');
+      document.getElementById('detail')!.classList.remove('hidden');
+      await renderHistory();
+    }
+
+    void boot();
+  </script>
+</Layout>

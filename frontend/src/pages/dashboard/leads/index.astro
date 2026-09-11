@@ -1,0 +1,393 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+---
+
+<Layout title="Leads — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-semibold tracking-tight">Leads</h1>
+          <p id="sub" class="mt-1 text-sm text-neutral-500">People who inquired about your listings.</p>
+        </div>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an agent to view leads.
+      </div>
+
+      <div id="dash" class="hidden">
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap gap-1" role="group" aria-label="Status filter" id="status-pills"></div>
+          <input id="d-q" class="min-w-40 flex-1 rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="Search name or email…" />
+          <select id="d-sort" class="rounded-lg border border-neutral-300 bg-white px-3 py-2.5 text-sm">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="status">By status</option>
+          </select>
+          <span id="count" class="ml-auto text-sm text-neutral-500"></span>
+        </div>
+
+        <div id="bulk-bar" class="hidden mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-sm text-white">
+          <span id="bulk-count" class="font-medium"></span>
+          <button id="bulk-reassign" type="button" class="rounded-lg bg-white px-3 py-1.5 font-medium text-neutral-900">Reassign selected</button>
+          <button id="bulk-clear" type="button" class="rounded-lg border border-neutral-600 px-3 py-1.5">Clear</button>
+        </div>
+
+        <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+        <div id="list" class="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3"></div>
+        <p id="empty" class="hidden mt-6 rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-neutral-200"></p>
+        <nav id="pages" class="mt-6 flex items-center justify-center gap-1 text-sm" aria-label="Pagination"></nav>
+      </div>
+    </div>
+  </main>
+
+  <!-- Reassign modal (admin) -->
+  <div id="ra-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="ra-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Reassign leads">
+    <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold" id="ra-title">Reassign</h2>
+      <p class="mt-1 text-sm text-neutral-500">Agents are the ones holding leads right now. Paste any agent UUID for someone new.</p>
+      <label class="mt-3 block text-xs font-medium text-neutral-600" for="ra-agent">Agent</label>
+      <select id="ra-agent" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 font-mono text-sm"></select>
+      <label class="mt-3 block text-xs font-medium text-neutral-600" for="ra-uuid">…or agent UUID</label>
+      <input id="ra-uuid" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2.5 font-mono text-sm" placeholder="uuid of the agent" />
+      <p id="ra-progress" class="hidden mt-3 text-sm text-neutral-600"></p>
+      <p id="ra-error" class="hidden mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div id="ra-results" class="hidden mt-3 max-h-40 overflow-y-auto rounded-lg bg-neutral-50 px-3 py-2 text-sm ring-1 ring-neutral-200"></div>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="ra-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="ra-confirm" type="button" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Reassign</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 z-[1400] -translate-x-1/2 rounded-xl bg-neutral-900 px-4 py-3 text-sm text-white shadow-lg"></div>
+
+  <script>
+    import { getMe, listLeads, getLead, patchLead, type Lead, type LeadDetail } from '../../../lib/api';
+    import { escapeHtml } from '../../../lib/format';
+
+    const PAGE = 12;
+    const STATUSES = ['new', 'contacted', 'qualified', 'closed'] as const;
+    const badge: Record<string, string> = {
+      new: 'bg-blue-100 text-blue-800',
+      contacted: 'bg-yellow-100 text-yellow-800',
+      qualified: 'bg-green-100 text-green-800',
+      closed: 'bg-neutral-200 text-neutral-600',
+    };
+
+    const listEl = document.getElementById('list')!;
+    const emptyEl = document.getElementById('empty')!;
+    const errorEl = document.getElementById('error')!;
+    const countEl = document.getElementById('count')!;
+    const pagesEl = document.getElementById('pages')!;
+    const pillsEl = document.getElementById('status-pills')!;
+    const qEl = document.getElementById('d-q') as HTMLInputElement;
+    const sortEl = document.getElementById('d-sort') as HTMLSelectElement;
+    const bulkBar = document.getElementById('bulk-bar')!;
+    const bulkCount = document.getElementById('bulk-count')!;
+    const toastEl = document.getElementById('toast')!;
+
+    function toast(msg: string) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      setTimeout(() => toastEl.classList.add('hidden'), 4000);
+    }
+
+    let all: Lead[] = [];
+    let isAdmin = false;
+    let statusFilter = new Set<string>();
+    let sort = 'newest';
+    let page = 1;
+    const meta = new Map<string, { count: number; last: string; property: string }>();
+    const flying = new Set<string>();
+    const selected = new Set<string>();
+    let bulkTargets: string[] = [];
+
+    const short = (id: string | null | undefined) => (id ? id.slice(0, 8) : '—');
+
+    function fail(msg: string) {
+      errorEl.textContent = msg;
+      errorEl.classList.remove('hidden');
+    }
+
+    function filtered(): Lead[] {
+      const q = qEl.value.trim().toLowerCase();
+      const rows = all.filter((l) => {
+        if (statusFilter.size && !statusFilter.has(l.status)) return false;
+        // Name + email only. Phone is displayed on cards but deliberately NOT searchable.
+        if (q && !(l.name + ' ' + l.email).toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const byTime = (a: Lead, b: Lead) => +new Date(a.created_at) - +new Date(b.created_at);
+      if (sort === 'oldest') rows.sort(byTime);
+      else if (sort === 'status') rows.sort((a, b) => a.status.localeCompare(b.status) || (+new Date(b.created_at) - +new Date(a.created_at)));
+      else rows.sort((a, b) => byTime(b, a));
+      return rows;
+    }
+
+    function syncURL() {
+      const q = new URLSearchParams();
+      if (statusFilter.size) q.set('status', [...statusFilter].join(','));
+      if (qEl.value.trim()) q.set('q', qEl.value.trim());
+      if (sort !== 'newest') q.set('sort', sort);
+      if (page > 1) q.set('page', String(page));
+      history.replaceState(null, '', q.size ? `${location.pathname}?${q.toString()}` : location.pathname);
+    }
+
+    function readURL() {
+      const u = new URLSearchParams(location.search);
+      const st = (u.get('status') || '').split(',').map((s) => s.trim()).filter((s) => (STATUSES as readonly string[]).includes(s));
+      statusFilter = new Set(st);
+      qEl.value = u.get('q') || '';
+      if (['newest', 'oldest', 'status'].includes(u.get('sort') || '')) sort = u.get('sort')!;
+      sortEl.value = sort;
+      page = Math.max(1, parseInt(u.get('page') || '1', 10) || 1);
+    }
+
+    function paintPills() {
+      pillsEl.innerHTML = '';
+      for (const s of STATUSES) {
+        const b = document.createElement('button');
+        const on = statusFilter.has(s);
+        b.textContent = s;
+        b.className = `rounded-full px-3 py-1.5 text-xs font-medium ${on ? 'bg-neutral-900 text-white' : 'border border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50'}`;
+        b.addEventListener('click', () => {
+          if (statusFilter.has(s)) statusFilter.delete(s);
+          else statusFilter.add(s);
+          page = 1;
+          paintPills();
+          render();
+        });
+        pillsEl.appendChild(b);
+      }
+    }
+
+    function render() {
+      syncURL();
+      const rows = filtered();
+      const pages = Math.max(1, Math.ceil(rows.length / PAGE));
+      if (page > pages) page = pages;
+      const slice = rows.slice((page - 1) * PAGE, page * PAGE);
+      listEl.innerHTML = '';
+      countEl.textContent = `${rows.length} of ${all.length} leads`;
+      if (!all.length) {
+        emptyEl.innerHTML = `<p class="text-lg font-semibold">No leads yet</p>
+          <p class="mt-1 text-sm text-neutral-500">When someone inquires about one of your properties, they'll appear here.</p>`;
+        emptyEl.classList.remove('hidden');
+      } else if (!rows.length) {
+        emptyEl.innerHTML = `<p class="text-lg font-semibold">No leads match these filters</p>
+          <p class="mt-1 text-sm text-neutral-500">Try clearing a status or shortening the search.</p>`;
+        emptyEl.classList.remove('hidden');
+      } else {
+        emptyEl.classList.add('hidden');
+      }
+      for (const l of slice) {
+        const m = meta.get(l.id);
+        const card = document.createElement('div');
+        card.className = 'rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200';
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <h2 class="truncate text-lg font-semibold">${escapeHtml(l.name)}</h2>
+              <p class="truncate text-sm text-neutral-500">${escapeHtml(l.email)}</p>
+            </div>
+            <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${badge[l.status] || 'bg-neutral-100 text-neutral-600'}">${escapeHtml(l.status)}</span>
+          </div>
+          <p class="mt-1 text-sm text-neutral-500">${l.phone ? `☎ ${escapeHtml(l.phone)} · ` : ''}${escapeHtml(l.source)}</p>
+          <p class="mt-1 text-xs text-neutral-400" data-meta>${m ? `${escapeHtml(m.property)} · ${m.count} inquiries · last ${escapeHtml(m.last)}` : 'loading history…'}</p>
+          ${isAdmin ? `<p class="mt-1 text-xs text-neutral-400">agent: <span class="font-mono">${escapeHtml(short(l.agent_id))}</span></p>` : ''}
+          <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            ${isAdmin ? `<input type="checkbox" data-sel="${l.id}" class="h-4 w-4" ${selected.has(l.id) ? 'checked' : ''} aria-label="Select ${escapeHtml(l.name)}" />` : ''}
+            <a href="/dashboard/leads/detail?id=${l.id}" class="rounded-lg bg-neutral-900 px-3 py-1.5 font-medium text-white hover:bg-neutral-800">View details</a>
+          </div>`;
+        listEl.appendChild(card);
+      }
+      listEl.querySelectorAll('[data-sel]').forEach((c) =>
+        c.addEventListener('change', () => {
+          const id = (c as HTMLElement).dataset.sel!;
+          if ((c as HTMLInputElement).checked) selected.add(id);
+          else selected.delete(id);
+          paintBulk();
+        }),
+      );
+      renderPages(pages, rows.length > PAGE);
+      void enrich(slice);
+    }
+
+    function renderPages(pages: number, show: boolean) {
+      pagesEl.innerHTML = '';
+      if (!show) return;
+      const btn = (label: string, target: number, disabled: boolean, active = false) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.disabled = disabled;
+        b.className = `min-w-9 rounded-lg px-3 py-2 ${active ? 'bg-neutral-900 font-medium text-white' : 'border border-neutral-300 bg-white hover:bg-neutral-50 disabled:opacity-40'}`;
+        if (!disabled) b.addEventListener('click', () => { page = target; render(); window.scrollTo({ top: 0 }); });
+        pagesEl.appendChild(b);
+      };
+      btn('< Prev', page - 1, page <= 1);
+      for (let i = Math.max(1, page - 2); i <= page; i++) btn(String(i), i, false, i === page);
+      if (page < pages) btn(String(page + 1), page + 1, false);
+      btn('Next >', page + 1, page >= pages);
+    }
+
+    /** Inquiry meta comes from per-lead detail fetches (backend list rows carry none). Best-effort, cached, never blocks. */
+    async function enrich(slice: Lead[]) {
+      const missing = slice.filter((l) => !meta.has(l.id) && !flying.has(l.id));
+      if (!missing.length) return;
+      missing.forEach((l) => flying.add(l.id));
+      await Promise.all(
+        missing.map(async (l) => {
+          try {
+            const d: LeadDetail = await getLead(l.id);
+            const n = d.inquiries.length;
+            const last = n ? d.inquiries[n - 1]! : null;
+            meta.set(l.id, {
+              count: n,
+              last: last ? new Date(last.created_at).toLocaleDateString() : '—',
+              property: last ? (last.property_title || 'General inquiry') : 'No inquiries',
+            });
+          } catch {
+            meta.set(l.id, { count: 0, last: '—', property: 'History unavailable' });
+          } finally {
+            flying.delete(l.id);
+          }
+        }),
+      );
+      render();
+    }
+
+    function paintBulk() {
+      bulkBar.classList.toggle('hidden', selected.size === 0);
+      bulkCount.textContent = `${selected.size} selected`;
+    }
+
+    // --- reassign (admin) ---
+    function knownAgents(): Array<{ id: string; label: string }> {
+      const ids = new Map<string, number>();
+      for (const l of all) {
+        if (l.agent_id) ids.set(l.agent_id, (ids.get(l.agent_id) ?? 0) + 1);
+      }
+      return [...ids.entries()].map(([id, n]) => ({ id, label: `${short(id)}… (${n} lead${n === 1 ? '' : 's'})` }));
+    }
+
+    function openReassign(ids: string[]) {
+      bulkTargets = ids;
+      document.getElementById('ra-title')!.textContent =
+        ids.length === 1 ? 'Reassign this lead' : `Reassign ${ids.length} leads`;
+      const sel = document.getElementById('ra-agent') as HTMLSelectElement;
+      sel.innerHTML = '';
+      for (const a of knownAgents()) {
+        const o = document.createElement('option');
+        o.value = a.id;
+        o.textContent = a.label;
+        sel.appendChild(o);
+      }
+      (document.getElementById('ra-uuid') as HTMLInputElement).value = '';
+      document.getElementById('ra-progress')!.classList.add('hidden');
+      document.getElementById('ra-error')!.classList.add('hidden');
+      document.getElementById('ra-results')!.classList.add('hidden');
+      (document.getElementById('ra-confirm') as HTMLButtonElement).disabled = false;
+      document.getElementById('ra-bg')!.classList.remove('hidden');
+      document.getElementById('ra-modal')!.classList.remove('hidden');
+    }
+
+    function closeReassign() {
+      bulkTargets = [];
+      document.getElementById('ra-bg')!.classList.add('hidden');
+      document.getElementById('ra-modal')!.classList.add('hidden');
+    }
+
+    document.getElementById('ra-cancel')!.addEventListener('click', closeReassign);
+    document.getElementById('ra-bg')!.addEventListener('click', closeReassign);
+    document.getElementById('bulk-reassign')!.addEventListener('click', () => {
+      if (selected.size) openReassign([...selected]);
+    });
+    document.getElementById('bulk-clear')!.addEventListener('click', () => {
+      selected.clear();
+      paintBulk();
+      render();
+    });
+    document.getElementById('ra-confirm')!.addEventListener('click', async () => {
+      const manual = (document.getElementById('ra-uuid') as HTMLInputElement).value.trim();
+      const sel = (document.getElementById('ra-agent') as HTMLSelectElement).value;
+      const target = manual || sel;
+      if (!target) {
+        const box = document.getElementById('ra-error')!;
+        box.textContent = 'Pick an agent or paste an agent UUID.';
+        box.classList.remove('hidden');
+        return;
+      }
+      const btn = document.getElementById('ra-confirm') as HTMLButtonElement;
+      btn.disabled = true;
+      const prog = document.getElementById('ra-progress')!;
+      const out = document.getElementById('ra-results')!;
+      prog.classList.remove('hidden');
+      out.classList.add('hidden');
+      out.innerHTML = '';
+      const ok: string[] = [];
+      const failed: string[] = [];
+      for (let i = 0; i < bulkTargets.length; i++) {
+        prog.textContent = `Reassigning ${i + 1} of ${bulkTargets.length}…`;
+        const id = bulkTargets[i]!;
+        const lead = all.find((l) => l.id === id);
+        try {
+          await patchLead(id, { agent_id: target });
+          ok.push(lead?.name || short(id));
+        } catch (err: any) {
+          failed.push(`${lead?.name || short(id)} (${err.message || 'failed'})`);
+        }
+      }
+      prog.textContent = `Done: ${ok.length} reassigned${failed.length ? `, ${failed.length} failed` : ''}.`;
+      toast(`${ok.length} lead${ok.length === 1 ? '' : 's'} reassigned${failed.length ? `, ${failed.length} failed` : ''}.`);
+      if (failed.length) {
+        out.innerHTML = `<p class="font-medium text-red-700">Failed:</p><ul class="list-disc pl-5">${failed.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>`;
+        out.classList.remove('hidden');
+      }
+      try {
+        const fresh = await listLeads(100, 0);
+        all = fresh.leads;
+      } catch { /* keep stale list on refresh failure */ }
+      selected.clear();
+      paintBulk();
+      render();
+      btn.disabled = false;
+    });
+
+    qEl.addEventListener('input', () => { page = 1; render(); });
+    sortEl.addEventListener('change', () => { sort = sortEl.value; page = 1; render(); });
+
+    async function boot() {
+      const me = await getMe();
+      if (!me) {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      if (me.role !== 'agent' && me.role !== 'admin') {
+        document.getElementById('auth-note')!.innerHTML =
+          'An <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account is required to view leads.';
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      isAdmin = me.role === 'admin';
+      document.getElementById('sub')!.textContent = isAdmin
+        ? 'Every lead in the workspace. Select rows to reassign in bulk.'
+        : 'People who inquired about your listings.';
+      try {
+        // Bounded single fetch (backend cap 100); all search/sort/filter client-side.
+        const body = await listLeads(100, 0);
+        all = body.leads;
+        readURL();
+        paintPills();
+        document.getElementById('dash')!.classList.remove('hidden');
+        render();
+      } catch (err: any) {
+        fail(err.message || 'Could not load leads.');
+      }
+    }
+
+    void boot();
+  </script>
+</Layout>

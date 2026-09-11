@@ -236,6 +236,72 @@ export async function getSavedMatches(id: string, limit = 10): Promise<SavedMatc
   return { matches: body.matches || [], count: body.count ?? 0 };
 }
 
+// --- Stage-11B: lead management (agent/admin, ownership enforced backend-side) ---
+
+export interface LeadInquiry {
+  id: string;
+  lead_id: string;
+  property_id?: string | null;
+  /** Backend names this key `property_title` (empty for general inquiries). */
+  property_title?: string;
+  message: string;
+  created_at: string;
+}
+
+export interface Lead {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string | null;
+  status: string;
+  agent_id?: string | null;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LeadDetail extends Lead {
+  inquiries: LeadInquiry[];
+}
+
+export interface LeadList {
+  leads: Lead[];
+  limit: number;
+  offset: number;
+}
+
+/** Own leads (agent) or all (admin). Backend supports limit/offset only — search/sort/filter are client-side. */
+export async function listLeads(limit = 100, offset = 0): Promise<LeadList> {
+  const res = await fetch(`${apiBase}/api/v1/leads?limit=${limit}&offset=${offset}`, {
+    credentials: 'include',
+  });
+  if (res.status === 401) throw coded(401, 'Please sign in as an agent to view leads.');
+  if (res.status === 403) throw coded(403, 'Your role cannot view leads.');
+  const body = await jsonOrThrow(res);
+  return { leads: body.leads || [], limit: body.limit ?? limit, offset: body.offset ?? offset };
+}
+
+/** Lead with chronological inquiry history. 403/404 both surface (page maps 403 → not-found UI). */
+export async function getLead(id: string): Promise<LeadDetail> {
+  const res = await fetch(`${apiBase}/api/v1/leads/${id}`, { credentials: 'include' });
+  if (res.status === 401) throw coded(401, 'Please sign in as an agent to view this lead.');
+  if (res.status === 404) throw coded(404, 'Lead not found.');
+  const body = await jsonOrThrow(res);
+  return { ...body, inquiries: body.inquiries || [] };
+}
+
+/** Status (owner/admin) and/or reassignment (admin only). */
+export async function patchLead(id: string, patch: { status?: string; agent_id?: string }): Promise<Lead> {
+  const res = await fetch(`${apiBase}/api/v1/leads/${id}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify(patch),
+  });
+  if (res.status === 401) throw coded(401, 'Please sign in to manage this lead.');
+  return jsonOrThrow(res);
+}
+
 // --- Stage-11A: agent property + photo management (session-authenticated) ---
 
 export interface PropertyInput {
