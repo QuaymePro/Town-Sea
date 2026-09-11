@@ -1,0 +1,156 @@
+---
+// Shared property form markup (Stage-11A). Used by dashboard new + edit
+// pages so the two can never drift. Field IDs (pf-*) are contracted in
+// src/lib/property-form.ts — do not rename without updating the module.
+import { KNOWN_FEATURE_KEYS } from '../lib/property-form';
+
+interface Props {
+  /** Edit page embeds photo management; new page cannot (no id yet). */
+  mediaEnabled: boolean;
+}
+const { mediaEnabled } = Astro.props;
+---
+
+<form id="pf-form" class="space-y-4">
+  <div>
+    <label class="block text-sm font-medium text-neutral-700" for="pf-title">Title *</label>
+    <input id="pf-title" maxlength="200" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Seaside villa with pool" />
+  </div>
+  <div>
+    <label class="block text-sm font-medium text-neutral-700" for="pf-description">Description</label>
+    <textarea id="pf-description" rows="3" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Bright apartment near the port…"></textarea>
+  </div>
+  <div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-listing">Listing type *</label>
+      <select id="pf-listing" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+        <option value="sale">sale</option>
+        <option value="rent">rent</option>
+      </select>
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-ptype">Property type *</label>
+      <select id="pf-ptype" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+        <option value="apartment">apartment</option>
+        <option value="house">house</option>
+        <option value="villa">villa</option>
+        <option value="penthouse">penthouse</option>
+        <option value="land">land</option>
+        <option value="commercial">commercial</option>
+      </select>
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-status">Status</label>
+      <select id="pf-status" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+        <option value="draft">draft</option>
+        <option value="published">published</option>
+        <option value="archived">archived</option>
+      </select>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-3">
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-price">Price *</label>
+      <input id="pf-price" type="number" min="0.01" step="0.01" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="2500000" />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-currency">Currency *</label>
+      <select id="pf-currency" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+        <option value="USD">USD</option>
+        <option value="EUR">EUR</option>
+        <option value="GBP">GBP</option>
+        <option value="NGN">NGN</option>
+      </select>
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-bedrooms">Bedrooms</label>
+      <input id="pf-bedrooms" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-bathrooms">Bathrooms</label>
+      <input id="pf-bathrooms" type="number" min="0" step="1" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-area">Area</label>
+      <input id="pf-area" type="number" min="0.01" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+    </div>
+    <div>
+      <label class="block text-sm font-medium text-neutral-700" for="pf-area-unit">Area unit</label>
+      <select id="pf-area-unit" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+        <option value="">—</option>
+        <option value="sqm">sqm</option>
+        <option value="sqft">sqft</option>
+      </select>
+    </div>
+  </div>
+  <fieldset class="rounded-xl ring-1 ring-neutral-200 p-3">
+    <legend class="px-1 text-sm font-medium text-neutral-700">Address</legend>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div class="md:col-span-2">
+        <label class="block text-xs font-medium text-neutral-600" for="pf-address">Street *</label>
+        <input id="pf-address" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="1 Avenue d'Ostende" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-neutral-600" for="pf-city">City *</label>
+        <input id="pf-city" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Monaco" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-neutral-600" for="pf-region">Region</label>
+        <input id="pf-region" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-neutral-600" for="pf-country">Country *</label>
+        <input id="pf-country" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="Monaco" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-neutral-600" for="pf-postal">Postal code</label>
+        <input id="pf-postal" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+      </div>
+    </div>
+  </fieldset>
+  <fieldset class="rounded-xl ring-1 ring-neutral-200 p-3">
+    <legend class="px-1 text-sm font-medium text-neutral-700">Location</legend>
+    <div class="grid grid-cols-2 gap-3">
+      <div>
+        <label class="block text-xs font-medium text-neutral-600" for="pf-lat">Latitude (−90…90)</label>
+        <input id="pf-lat" type="number" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="43.7390" />
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-neutral-600" for="pf-lng">Longitude (−180…180)</label>
+        <input id="pf-lng" type="number" step="any" class="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" placeholder="7.4270" />
+      </div>
+    </div>
+    <div id="pf-map" class="mt-2 h-64 w-full rounded-xl ring-1 ring-neutral-200"></div>
+    <p class="mt-1 text-xs text-neutral-500">Click the map to drop the pin, drag it to adjust, or type coordinates by hand.</p>
+    <button type="button" id="pf-clear-geo" class="mt-2 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs hover:bg-neutral-50">Clear coordinates</button>
+  </fieldset>
+  <fieldset class="rounded-xl ring-1 ring-neutral-200 p-3">
+    <legend class="px-1 text-sm font-medium text-neutral-700">Features</legend>
+    <datalist id="pf-feature-keys">
+      {KNOWN_FEATURE_KEYS.map((k) => <option value={k}></option>)}
+    </datalist>
+    <div id="pf-features" class="space-y-2"></div>
+    <button type="button" id="pf-add-feature" class="mt-2 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs hover:bg-neutral-50">+ Add feature</button>
+    <p class="mt-1 text-xs text-neutral-500">Values auto-detect: true/false → yes-no, numbers → numbers, rest stays text.</p>
+  </fieldset>
+</form>
+
+{mediaEnabled && (
+  <section class="mt-6" aria-label="Photos">
+    <h2 class="text-lg font-semibold">Photos</h2>
+    <p class="mt-1 text-sm text-neutral-500">JPEG, PNG or WebP, up to 15 MB each, max 20 per listing. Drag to reorder — the first photo is the cover.</p>
+    <div id="media-drop" class="mt-3 rounded-2xl border-2 border-dashed border-neutral-300 bg-neutral-50 p-6 text-center text-sm text-neutral-500 hover:border-neutral-400">
+      <p>Drag &amp; drop photos here, or</p>
+      <label class="mt-2 inline-block cursor-pointer rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">
+        Choose files
+        <input id="media-files" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple class="hidden" />
+      </label>
+    </div>
+    <p id="media-error" class="hidden mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+    <div id="media-queue" class="mt-2 space-y-2"></div>
+    <div id="media-grid" class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4"></div>
+    <p id="media-empty" class="hidden mt-3 rounded-xl bg-neutral-50 px-3 py-4 text-center text-sm text-neutral-500 ring-1 ring-neutral-200">No photos yet. Upload your first photo to make this listing stand out!</p>
+  </section>
+)}

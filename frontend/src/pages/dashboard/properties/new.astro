@@ -1,0 +1,132 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import PropertyForm from '../../../components/PropertyForm.astro';
+---
+
+<Layout title="New listing — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-3xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">New listing</h1>
+          <p class="mt-1 text-sm text-neutral-500">Starts as a draft. You'll add photos on the next step.</p>
+        </div>
+        <a href="/dashboard/properties" class="rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm hover:bg-neutral-50">← Dashboard</a>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an agent to create listings.
+      </div>
+
+      <div id="creator" class="hidden">
+        <div class="mt-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 md:p-6">
+          <PropertyForm mediaEnabled={false} />
+          <p id="form-error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+          <div class="mt-4">
+            <button id="create" type="button" class="w-full rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Create listing</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <style>
+    .picker-dot-wrap { background: transparent; border: none; }
+    .picker-dot {
+      width: 20px; height: 20px; border-radius: 9999px;
+      background: #b45309; border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,.4);
+    }
+    .field-error { box-shadow: 0 0 0 2px rgb(220 38 38 / .4); border-color: rgb(220 38 38); }
+  </style>
+
+  <script>
+    import { getMe, createProperty } from '../../../lib/api';
+    import { createPickerMap, type PickerMap } from '../../../lib/map';
+    import {
+      readForm, rowsToFeatures, createFeatureRow, readFeatureRows,
+    } from '../../../lib/property-form';
+
+    const formError = document.getElementById('form-error')!;
+    const featuresBox = document.getElementById('pf-features')!;
+    let picker: PickerMap | null = null;
+
+    function fail(msg: string) {
+      formError.textContent = msg;
+      formError.classList.remove('hidden');
+    }
+
+    document.getElementById('pf-add-feature')!.addEventListener('click', () => {
+      featuresBox.appendChild(createFeatureRow({ key: '', value: '' }, (el) => el.remove()));
+    });
+
+    function initPicker() {
+      try {
+        picker = createPickerMap(document.getElementById('pf-map')!, {
+          lat: null,
+          lng: null,
+          onChange: (la, ln) => {
+            (document.getElementById('pf-lat') as HTMLInputElement).value = String(la);
+            (document.getElementById('pf-lng') as HTMLInputElement).value = String(ln);
+          },
+        });
+      } catch {
+        document.getElementById('pf-map')!.innerHTML =
+          '<p class="p-4 text-sm text-neutral-400">Map unavailable (network required for tiles). Type coordinates by hand.</p>';
+      }
+    }
+    const syncPin = () => {
+      if (!picker) return;
+      const la = parseFloat((document.getElementById('pf-lat') as HTMLInputElement).value);
+      const ln = parseFloat((document.getElementById('pf-lng') as HTMLInputElement).value);
+      const ok = Number.isFinite(la) && Number.isFinite(ln);
+      picker.setPoint(ok ? la : null, ok ? ln : null);
+    };
+    document.getElementById('pf-lat')!.addEventListener('input', syncPin);
+    document.getElementById('pf-lng')!.addEventListener('input', syncPin);
+    document.getElementById('pf-clear-geo')!.addEventListener('click', () => {
+      (document.getElementById('pf-lat') as HTMLInputElement).value = '';
+      (document.getElementById('pf-lng') as HTMLInputElement).value = '';
+      picker?.setPoint(null, null);
+    });
+
+    document.getElementById('create')!.addEventListener('click', async () => {
+      formError.classList.add('hidden');
+      document.querySelectorAll('.field-error').forEach((el) => el.classList.remove('field-error'));
+      const { input, errors } = readForm();
+      if (errors.length) {
+        for (const e of errors) document.getElementById(e.field)?.classList.add('field-error');
+        fail(errors.map((e) => e.message).join(' / '));
+        return;
+      }
+      input.features = rowsToFeatures(readFeatureRows(featuresBox));
+      const btn = document.getElementById('create') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        const created = await createProperty(input);
+        location.href = `/dashboard/properties/edit?id=${created.id}`;
+      } catch (err: any) {
+        fail(err.message || 'Could not create the listing.');
+        btn.disabled = false;
+      }
+    });
+
+    async function boot() {
+      const me = await getMe();
+      if (!me) {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      if (me.role !== 'agent' && me.role !== 'admin') {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        document.getElementById('auth-note')!.innerHTML =
+          'An <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account is required to create listings.';
+        return;
+      }
+      document.getElementById('creator')!.classList.remove('hidden');
+      initPicker();
+    }
+
+    void boot();
+  </script>
+</Layout>

@@ -1,0 +1,445 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import PropertyForm from '../../../components/PropertyForm.astro';
+---
+
+<Layout title="Edit property — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-3xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold tracking-tight">Edit listing</h1>
+          <p id="sub" class="mt-1 text-sm text-neutral-500">Loading…</p>
+        </div>
+        <div class="flex gap-2 text-sm">
+          <a href="/dashboard/properties" data-leave class="rounded-lg border border-neutral-300 bg-white px-3 py-2 hover:bg-neutral-50">← Dashboard</a>
+          <a id="view-public" href="#" data-leave class="hidden rounded-lg border border-neutral-300 bg-white px-3 py-2 hover:bg-neutral-50">View public</a>
+        </div>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an agent to edit listings.
+      </div>
+
+      <div id="notfound" class="hidden mt-4 rounded-2xl bg-white p-8 text-center shadow-sm ring-1 ring-neutral-200">
+        <p class="text-lg font-semibold">Listing not found</p>
+        <p class="mt-1 text-sm text-neutral-500">It may have been removed, or you may not own it.</p>
+        <a href="/dashboard/properties" class="mt-4 inline-block rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white">Back to dashboard</a>
+      </div>
+
+      <div id="editor" class="hidden">
+        <div class="mt-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 md:p-6">
+          <div class="mb-4 flex items-center gap-2 text-sm">
+            <span id="status-badge" class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600"></span>
+            <span id="dirty-flag" class="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Unsaved changes</span>
+          </div>
+          <PropertyForm mediaEnabled={true} />
+          <p id="form-error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+          <div class="mt-4 flex gap-2">
+            <button id="save" type="button" class="flex-1 rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Save changes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Photo delete confirm -->
+  <div id="del-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="del-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Delete photo">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Delete this photo?</h2>
+      <p class="mt-1 text-sm text-neutral-500">If it is the cover, the next photo becomes the cover. This cannot be undone.</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="del-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="del-confirm" type="button" class="rounded-lg bg-red-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-red-700">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 z-[1400] -translate-x-1/2 rounded-xl bg-neutral-900 px-4 py-3 text-sm text-white shadow-lg"></div>
+
+  <style>
+    .picker-dot-wrap { background: transparent; border: none; }
+    .picker-dot {
+      width: 20px; height: 20px; border-radius: 9999px;
+      background: #b45309; border: 3px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,.4);
+    }
+    .sortable-ghost { opacity: .4; }
+    .sortable-drag { opacity: .9; }
+    .field-error { --tw-ring-color: rgb(220 38 38); box-shadow: 0 0 0 2px rgb(220 38 38 / .4); border-color: rgb(220 38 38); }
+  </style>
+
+  <script>
+    import Sortable from 'sortablejs';
+    import {
+      getMe, getProperty, updateProperty, getMedia, uploadMedia, reorderMedia, deleteMedia,
+      httpStatus, type Property, type MediaItem,
+    } from '../../../lib/api';
+    import { escapeHtml } from '../../../lib/format';
+    import { createPickerMap, type PickerMap } from '../../../lib/map';
+    import {
+      fillForm, readForm, featuresToRows, rowsToFeatures,
+      createFeatureRow, readFeatureRows, watchDirty,
+    } from '../../../lib/property-form';
+
+    const id = new URLSearchParams(location.search).get('id') || '';
+    const dirty = { dirty: false };
+    let propertyId = '';
+    let media: MediaItem[] = [];
+    let picker: PickerMap | null = null;
+    let pendingDelete: string | null = null;
+    let sortable: Sortable | null = null;
+    let reorderBusy = false;
+
+    const formError = document.getElementById('form-error')!;
+    const toastEl = document.getElementById('toast')!;
+    const dirtyFlag = document.getElementById('dirty-flag')!;
+    const featuresBox = document.getElementById('pf-features')!;
+    const mediaGrid = document.getElementById('media-grid')!;
+    const mediaEmpty = document.getElementById('media-empty')!;
+    const mediaError = document.getElementById('media-error')!;
+    const queueBox = document.getElementById('media-queue')!;
+
+    const MAX_BYTES = 15 * 1024 * 1024;
+    const ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
+
+    function show(id: string) {
+      document.getElementById(id)!.classList.remove('hidden');
+    }
+    function toast(msg: string) {
+      toastEl.textContent = msg;
+      toastEl.classList.remove('hidden');
+      setTimeout(() => toastEl.classList.add('hidden'), 4000);
+    }
+    function fail(msg: string) {
+      formError.textContent = msg;
+      formError.classList.remove('hidden');
+    }
+    function markDirty() {
+      dirtyFlag.classList.remove('hidden');
+    }
+    function markClean() {
+      dirty.dirty = false;
+      dirtyFlag.classList.add('hidden');
+    }
+
+    function showNotFound() {
+      document.getElementById('notfound')!.classList.remove('hidden');
+      document.getElementById('sub')!.textContent = '';
+    }
+
+    function paintStatus(s: string) {
+      const b = document.getElementById('status-badge')!;
+      b.textContent = s;
+      b.className = `rounded-full px-2 py-0.5 text-xs font-medium ${
+        s === 'published' ? 'bg-green-100 text-green-800' : s === 'draft' ? 'bg-amber-100 text-amber-800' : 'bg-neutral-200 text-neutral-600'}`;
+    }
+
+    function clearFieldErrors() {
+      formError.classList.add('hidden');
+      document.querySelectorAll('.field-error').forEach((el) => el.classList.remove('field-error'));
+    }
+
+    /** Best-effort map of a backend message to a field (exact match first, keyword fallback). */
+    function highlightBackendError(msg: string) {
+      const lower = msg.toLowerCase();
+      const keywords: Array<[string, string]> = [
+        ['title', 'pf-title'], ['description', 'pf-description'], ['listing_type', 'pf-listing'],
+        ['property_type', 'pf-ptype'], ['status', 'pf-status'], ['price_amount', 'pf-price'],
+        ['price_currency', 'pf-currency'], ['bedrooms', 'pf-bedrooms'], ['bathrooms', 'pf-bathrooms'],
+        ['area_value', 'pf-area'], ['area_unit', 'pf-area-unit'], ['address_line', 'pf-address'],
+        ['city', 'pf-city'], ['country', 'pf-country'], ['latitude', 'pf-lat'], ['longitude', 'pf-lng'],
+      ];
+      for (const [kw, field] of keywords) {
+        if (lower.includes(kw)) document.getElementById(field)?.classList.add('field-error');
+      }
+    }
+
+    // --- features editor ---
+    function addFeatureRow(key = '', value = '') {
+      featuresBox.appendChild(
+        createFeatureRow({ key, value }, (el) => {
+          el.remove();
+          dirty.dirty = true;
+          markDirty();
+        }),
+      );
+    }
+    document.getElementById('pf-add-feature')!.addEventListener('click', () => {
+      addFeatureRow();
+      dirty.dirty = true;
+      markDirty();
+    });
+
+    // --- map picker ---
+    function initPicker(lat: number | null, lng: number | null) {
+      try {
+        picker = createPickerMap(document.getElementById('pf-map')!, {
+          lat, lng,
+          onChange: (la, ln) => {
+            (document.getElementById('pf-lat') as HTMLInputElement).value = String(la);
+            (document.getElementById('pf-lng') as HTMLInputElement).value = String(ln);
+            dirty.dirty = true;
+            markDirty();
+          },
+        });
+      } catch {
+        document.getElementById('pf-map')!.innerHTML =
+          '<p class="p-4 text-sm text-neutral-400">Map unavailable (network required for tiles). Type coordinates by hand.</p>';
+      }
+    }
+    const syncPinFromInputs = () => {
+      if (!picker) return;
+      const la = parseFloat((document.getElementById('pf-lat') as HTMLInputElement).value);
+      const ln = parseFloat((document.getElementById('pf-lng') as HTMLInputElement).value);
+      picker.setPoint(Number.isFinite(la) && Number.isFinite(ln) ? la : null, Number.isFinite(la) && Number.isFinite(ln) ? ln : null);
+    };
+    document.getElementById('pf-lat')!.addEventListener('input', syncPinFromInputs);
+    document.getElementById('pf-lng')!.addEventListener('input', syncPinFromInputs);
+    document.getElementById('pf-clear-geo')!.addEventListener('click', () => {
+      (document.getElementById('pf-lat') as HTMLInputElement).value = '';
+      (document.getElementById('pf-lng') as HTMLInputElement).value = '';
+      picker?.setPoint(null, null);
+      dirty.dirty = true;
+      markDirty();
+    });
+
+    // --- media ---
+    function renderMedia() {
+      mediaGrid.innerHTML = '';
+      mediaEmpty.classList.toggle('hidden', media.length > 0);
+      media.forEach((m, i) => {
+        const cell = document.createElement('div');
+        cell.dataset.mid = m.id;
+        cell.className = 'relative overflow-hidden rounded-xl ring-1 ring-neutral-200 bg-white';
+        cell.innerHTML = `
+          <img src="${escapeHtml(m.thumbnail_url)}" alt="" class="h-32 w-full cursor-grab object-cover" loading="lazy" draggable="false" />
+          ${i === 0 ? '<span class="absolute left-1 top-1 rounded-full bg-neutral-900 px-2 py-0.5 text-[11px] font-medium text-white">Primary</span>' : ''}
+          <button type="button" data-del class="absolute right-1 top-1 rounded-full bg-white/90 px-2 py-1 text-xs text-red-700 shadow hover:bg-white" title="Delete photo">🗑</button>`;
+        cell.querySelector('[data-del]')!.addEventListener('click', (e) => {
+          e.stopPropagation();
+          pendingDelete = m.id;
+          document.getElementById('del-bg')!.classList.remove('hidden');
+          document.getElementById('del-modal')!.classList.remove('hidden');
+        });
+        mediaGrid.appendChild(cell);
+      });
+      if (sortable) sortable.option('disabled', media.length < 2 || reorderBusy);
+    }
+
+    function initSortable() {
+      sortable = new Sortable(mediaGrid, {
+        animation: 150,
+        ghostClass: 'sortable-ghost',
+        dragClass: 'sortable-drag',
+        draggable: '[data-mid]',
+        // Trash buttons must click through, never start a drag.
+        filter: 'button',
+        preventOnFilter: false,
+        onEnd: async () => {
+          if (reorderBusy) return;
+          const order = [...mediaGrid.querySelectorAll('[data-mid]')].map(
+            (el) => (el as HTMLElement).dataset.mid!,
+          );
+          reorderBusy = true;
+          sortable?.option('disabled', true);
+          try {
+            media = await reorderMedia(propertyId, order);
+            renderMedia();
+          } catch (err: any) {
+            renderMedia(); // roll back to server order
+            mediaError.textContent = err.message || 'Could not save the new order.';
+            mediaError.classList.remove('hidden');
+          } finally {
+            reorderBusy = false;
+            sortable?.option('disabled', media.length < 2);
+          }
+        },
+      });
+    }
+
+    function precheck(file: File): string | null {
+      const extOk = /\.(jpe?g|png|webp)$/i.test(file.name);
+      if (!ACCEPT.includes(file.type) && !extOk) return `"${file.name}": unsupported type (JPEG, PNG or WebP only)`;
+      if (file.size > MAX_BYTES) return `"${file.name}": exceeds 15 MB`;
+      return null;
+    }
+
+    async function uploadFiles(files: File[]) {
+      mediaError.classList.add('hidden');
+      for (const file of files) {
+        const problem = precheck(file);
+        const row = document.createElement('div');
+        row.className = 'rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-neutral-200';
+        if (problem) {
+          row.innerHTML = `<span class="text-red-700">${escapeHtml(problem)}</span>`;
+          queueBox.appendChild(row);
+          continue;
+        }
+        row.innerHTML = `
+          <div class="flex justify-between gap-2"><span class="truncate">${escapeHtml(file.name)}</span><span class="u-pct text-neutral-500">0%</span></div>
+          <div class="mt-1 h-1.5 rounded-full bg-neutral-100"><div class="u-bar h-1.5 rounded-full bg-neutral-900" style="width:0%"></div></div>`;
+        queueBox.appendChild(row);
+        const bar = row.querySelector('.u-bar') as HTMLElement;
+        const pct = row.querySelector('.u-pct') as HTMLElement;
+        try {
+          const m = await uploadMedia(propertyId, file, (loaded, total) => {
+            const p = Math.round((loaded / Math.max(total, 1)) * 100);
+            bar.style.width = `${p}%`;
+            pct.textContent = `${p}%`;
+          });
+          media = [...media, m].sort((a, b) => a.position - b.position);
+          renderMedia();
+          row.remove();
+          // Uploads persist immediately — not part of the PUT dirty state.
+        } catch (err: any) {
+          const st = httpStatus(err);
+          row.innerHTML = `<span class="text-red-700">${escapeHtml(file.name)}: ${escapeHtml(
+            st === 501 ? 'Photo upload is not configured on this server.' : err.message || 'Upload failed.',
+          )}</span>`;
+        }
+      }
+    }
+
+    const drop = document.getElementById('media-drop')!;
+    ['dragenter', 'dragover'].forEach((ev) =>
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.add('border-neutral-500');
+      }),
+    );
+    ['dragleave', 'drop'].forEach((ev) =>
+      drop.addEventListener(ev, (e) => {
+        e.preventDefault();
+        drop.classList.remove('border-neutral-500');
+      }),
+    );
+    drop.addEventListener('drop', (e) => {
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (files.length) void uploadFiles(files);
+    });
+    document.getElementById('media-files')!.addEventListener('change', (e) => {
+      const files = [...((e.target as HTMLInputElement).files ?? [])];
+      (e.target as HTMLInputElement).value = '';
+      if (files.length) void uploadFiles(files);
+    });
+
+    function closeDel() {
+      pendingDelete = null;
+      document.getElementById('del-bg')!.classList.add('hidden');
+      document.getElementById('del-modal')!.classList.add('hidden');
+    }
+    document.getElementById('del-cancel')!.addEventListener('click', closeDel);
+    document.getElementById('del-bg')!.addEventListener('click', closeDel);
+    document.getElementById('del-confirm')!.addEventListener('click', async () => {
+      if (!pendingDelete) return;
+      const mid = pendingDelete;
+      closeDel();
+      try {
+        await deleteMedia(propertyId, mid);
+        media = media.filter((m) => m.id !== mid);
+        renderMedia();
+        toast('Photo deleted.');
+      } catch (err: any) {
+        mediaError.textContent = err.message || 'Could not delete the photo.';
+        mediaError.classList.remove('hidden');
+      }
+    });
+
+    // --- save ---
+    document.getElementById('save')!.addEventListener('click', async () => {
+      clearFieldErrors();
+      const { input, errors } = readForm();
+      if (errors.length) {
+        for (const e of errors) document.getElementById(e.field)?.classList.add('field-error');
+        fail(errors.map((e) => e.message).join(' / '));
+        return;
+      }
+      input.features = rowsToFeatures(readFeatureRows(featuresBox));
+      const btn = document.getElementById('save') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        const updated = await updateProperty(propertyId, input);
+        paintStatus(updated.status);
+        document.getElementById('sub')!.textContent = `Last saved ${new Date().toLocaleTimeString()}`;
+        markClean();
+        toast('Changes saved.');
+      } catch (err: any) {
+        const msg = err.message || 'Could not save changes.';
+        highlightBackendError(msg);
+        fail(msg);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // --- navigation guard ---
+    window.addEventListener('beforeunload', (e) => {
+      if (dirty.dirty) e.preventDefault();
+    });
+    document.querySelectorAll('[data-leave]').forEach((a) =>
+      a.addEventListener('click', (e) => {
+        if (dirty.dirty && !confirm('You have unsaved changes. Leave without saving?')) e.preventDefault();
+      }),
+    );
+
+    // --- boot ---
+    async function boot() {
+      if (!id) {
+        showNotFound();
+        return;
+      }
+      const me = await getMe();
+      if (!me) {
+        show('auth-note');
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      if (me.role !== 'agent' && me.role !== 'admin') {
+        show('auth-note');
+        document.getElementById('auth-note')!.innerHTML =
+          'An <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account is required to edit listings.';
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      let p: Property;
+      try {
+        p = await getProperty(id);
+      } catch (err: any) {
+        const st = httpStatus(err);
+        if (st === 401) show('auth-note');
+        else showNotFound(); // 403 and 404 share one screen: never leak existence
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      if (me.role !== 'admin' && p.agent_id !== me.id) {
+        showNotFound(); // published listings GET 200 publicly — ownership still enforced here
+        document.getElementById('sub')!.textContent = '';
+        return;
+      }
+      propertyId = p.id;
+      fillForm(p);
+      paintStatus(p.status);
+      document.getElementById('sub')!.textContent = `${p.status} · updated ${new Date(p.updated_at).toLocaleString()}`;
+      const vp = document.getElementById('view-public') as HTMLAnchorElement;
+      vp.href = `/properties/detail?id=${p.id}`;
+      vp.classList.remove('hidden');
+      for (const r of featuresToRows(p.features || {})) addFeatureRow(r.key, r.value);
+      initPicker(p.latitude ?? null, p.longitude ?? null);
+      try {
+        media = await getMedia(p.id);
+      } catch {
+        media = [];
+      }
+      renderMedia();
+      initSortable();
+      watchDirty(document.getElementById('pf-form') as HTMLFormElement, dirty, markDirty);
+      // Programmatic fills above must not count as edits.
+      markClean();
+      show('editor');
+    }
+
+    void boot();
+  </script>
+</Layout>
