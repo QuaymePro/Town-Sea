@@ -56,8 +56,27 @@ export interface MediaItem {
 
 async function jsonOrThrow(res: Response): Promise<any> {
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const err = new Error(body.error || `Request failed (${res.status})`) as Error & { status: number };
+    err.status = res.status;
+    throw err;
+  }
   return body;
+}
+
+/** Error status for branch-on-status callers (e.g. edit page maps 403 → not-found UI). */
+export function httpStatus(err: unknown): number | null {
+  if (err instanceof Error) {
+    const st: unknown = (err as { status?: unknown }).status;
+    return typeof st === 'number' ? st : null;
+  }
+  return null;
+}
+
+function coded(status: number, message: string): Error {
+  const err = new Error(message) as Error & { status: number };
+  err.status = status;
+  return err;
 }
 
 /** Public property search. Params map 1:1 to the backend query parser. */
@@ -76,16 +95,16 @@ export async function searchProperties(params: URLSearchParams): Promise<SearchR
 export async function getProperty(id: string, currency = ''): Promise<Property> {
   const q = currency ? `?currency=${encodeURIComponent(currency)}` : '';
   const res = await fetch(`${apiBase}/api/v1/properties/${id}${q}`, { credentials: 'include' });
-  if (res.status === 404) throw new Error('Property not found.');
-  if (res.status === 401) throw new Error('This listing is not public — please sign in as its agent.');
-  if (res.status === 403) throw new Error('You do not have access to this listing.');
+  if (res.status === 404) throw coded(404, 'Property not found.');
+  if (res.status === 401) throw coded(401, 'This listing is not public — please sign in as its agent.');
+  if (res.status === 403) throw coded(403, 'You do not have access to this listing.');
   return jsonOrThrow(res);
 }
 
 /** Agent's own properties, any status. 401 when signed out. */
 export async function getMine(): Promise<Property[]> {
   const res = await fetch(`${apiBase}/api/v1/properties/mine`, { credentials: 'include' });
-  if (res.status === 401) throw new Error('Please sign in as an agent to view your dashboard.');
+  if (res.status === 401) throw coded(401, 'Please sign in as an agent to view your dashboard.');
   const body = await jsonOrThrow(res);
   return body.properties || [];
 }
@@ -215,4 +234,109 @@ export async function getSavedMatches(id: string, limit = 10): Promise<SavedMatc
   if (res.status === 404) throw new Error('Saved search not found.');
   const body = await jsonOrThrow(res);
   return { matches: body.matches || [], count: body.count ?? 0 };
+}
+
+// --- Stage-11A: agent property + photo management (session-authenticated) ---
+
+export interface PropertyInput {
+  title: string;
+  description?: string;
+  listing_type: string;
+  property_type: string;
+  status?: string;
+  price_amount: number;
+  price_currency: string;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  area_value?: number | null;
+  area_unit?: string | null;
+  address_line: string;
+  city: string;
+  region?: string;
+  country: string;
+  postal_code?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  features?: Record<string, unknown>;
+}
+
+/** Create a listing (agent/admin). Owner comes from the session. */
+export async function createProperty(input: PropertyInput): Promise<Property> {
+  const res = await fetch(`${apiBase}/api/v1/properties`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify(input),
+  });
+  if (res.status === 401) throw coded(401, 'Please sign in as an agent to create listings.');
+  if (res.status === 403) throw coded(403, 'An agent or admin role is required to create listings.');
+  return jsonOrThrow(res);
+}
+
+/** Full update of a listing (owner/admin). Backend replaces all mutable fields — always send the complete object. */
+export async function updateProperty(id: string, input: PropertyInput): Promise<Property> {
+  const res = await fetch(`${apiBase}/api/v1/properties/${id}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify(input),
+  });
+  if (res.status === 401) throw coded(401, 'Please sign in as the listing agent to save changes.');
+  return jsonOrThrow(res);
+}
+
+/** Upload one photo (multipart `photo` field). XHR powers per-file progress (fetch has no upload events). */
+export function uploadMedia(
+  propertyId: string,
+  file: File,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<MediaItem> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${apiBase}/api/v1/properties/${propertyId}/media`);
+    xhr.withCredentials = true;
+    xhr.upload.addEventListener('progress', (e) => {
+      if (e.lengthComputable) onProgress?.(e.loaded, e.total);
+    });
+    xhr.addEventListener('load', () => {
+      let body: { error?: string } = {};
+      try {
+        body = JSON.parse(xhr.responseText) as { error?: string };
+      } catch {
+        /* non-JSON ignored, status decides */
+      }
+      if (xhr.status === 201) {
+        resolve(body as MediaItem);
+        return;
+      }
+      const err = new Error(body.error || `Upload failed (${xhr.status})`) as Error & { status: number };
+      err.status = xhr.status;
+      reject(err);
+    });
+    xhr.addEventListener('error', () => reject(new Error('Network error during upload.')));
+    const form = new FormData();
+    form.append('photo', file, file.name);
+    xhr.send(form);
+  });
+}
+
+/** Persist a new photo order (must contain exactly the current ids). Returns the reordered list. */
+export async function reorderMedia(propertyId: string, order: string[]): Promise<MediaItem[]> {
+  const res = await fetch(`${apiBase}/api/v1/properties/${propertyId}/media/reorder`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify({ order }),
+  });
+  const body = await jsonOrThrow(res);
+  return body.media || [];
+}
+
+/** Delete one photo (storage + row, backend-side). */
+export async function deleteMedia(propertyId: string, mediaId: string): Promise<void> {
+  const res = await fetch(`${apiBase}/api/v1/properties/${propertyId}/media/${mediaId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  await jsonOrThrow(res);
 }

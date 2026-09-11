@@ -92,6 +92,71 @@ function zoomForRadius(km: number): number {
   return 6;
 }
 
+/** Click/drag pin state for the picker (module-level so setPoint and handlers share it). */
+export interface PickerMap {
+  /** Move the pin (or clear it with nulls). Pans to the point when set. */
+  setPoint(lat: number | null, lng: number | null): void;
+  destroy(): void;
+}
+
+/**
+ * Coordinate picker map (Stage-11A). Click sets the pin; the pin drags;
+ * both fire onChange. Uses a divIcon dot — no image assets, so the
+ * Stage-09 bundler icon problem does not apply. Tap-to-set works on
+ * mobile via Leaflet's tap handling.
+ */
+export function createPickerMap(
+  el: HTMLElement,
+  opts: { lat: number | null; lng: number | null; onChange: (lat: number, lng: number) => void },
+): PickerMap {
+  const hasPoint = opts.lat !== null && opts.lng !== null;
+  const map = L.map(el).setView(hasPoint ? [opts.lat!, opts.lng!] : [43.739, 7.427], hasPoint ? 14 : 12);
+  L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(map);
+
+  const dot = L.divIcon({ className: 'picker-dot-wrap', html: '<div class="picker-dot"></div>', iconSize: [20, 20], iconAnchor: [10, 10] });
+  let marker: L.Marker | null = null;
+
+  function place(lat: number, lng: number, pan: boolean) {
+    if (!marker) {
+      marker = L.marker([lat, lng], { draggable: true, icon: dot }).addTo(map);
+      marker.on('dragend', () => {
+        const p = marker!.getLatLng();
+        opts.onChange(round6(p.lat), round6(p.lng));
+      });
+    } else {
+      marker.setLatLng([lat, lng]);
+    }
+    if (pan) map.setView([lat, lng], Math.max(map.getZoom(), 13));
+  }
+
+  if (hasPoint) place(opts.lat!, opts.lng!, false);
+
+  map.on('click', (e: L.LeafletMouseEvent) => {
+    const lat = round6(e.latlng.lat);
+    const lng = round6(e.latlng.lng);
+    place(lat, lng, false);
+    opts.onChange(lat, lng);
+  });
+
+  return {
+    setPoint(lat: number | null, lng: number | null) {
+      if (lat === null || lng === null) {
+        if (marker) {
+          map.removeLayer(marker);
+          marker = null;
+        }
+        return;
+      }
+      place(lat, lng, true);
+    },
+    destroy: () => map.remove(),
+  };
+}
+
+function round6(n: number): number {
+  return Math.round(n * 1e6) / 1e6;
+}
+
 function escapeAttr(s: string): string {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
