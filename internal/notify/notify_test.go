@@ -59,10 +59,13 @@ func TestRenderNewInquiry(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	for _, want := range []string{"Sea Villa", "Bea", "bea@example.com", "+377", "I love it", "/leads/detail?id=", "/properties/detail?id="} {
+	for _, want := range []string{"Sea Villa", "Bea", "bea@example.com", "+377", "I love it", "/dashboard/leads/detail?id=", "/properties/detail?id="} {
 		if !strings.Contains(body, want) && !strings.Contains(subj, want) {
 			t.Fatalf("missing %q in subject/body:\n%s\n%s", want, subj, body)
 		}
+	}
+	if strings.Contains(body, "/leads/detail?id=") && !strings.Contains(body, "/dashboard/leads/detail?id=") {
+		t.Fatalf("lead link must use the dashboard route:\n%s", body)
 	}
 }
 
@@ -74,6 +77,9 @@ func TestRenderNewLead(t *testing.T) {
 	}
 	if !strings.Contains(subj, "C") || !strings.Contains(body, "c@example.com") {
 		t.Fatalf("bad render: %q %q", subj, body)
+	}
+	if !strings.Contains(body, "/dashboard/leads/detail?id=") {
+		t.Fatalf("lead link must use the dashboard route:\n%s", body)
 	}
 }
 

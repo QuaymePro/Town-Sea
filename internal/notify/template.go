@@ -29,7 +29,7 @@ func Render(appBaseURL string, eventType string, lead db.Lead, property *db.Prop
 		b.WriteString("\n")
 		fmt.Fprintf(&b, "Property: %s, %s, %s\n", property.AddressLine, property.City, property.Country)
 		fmt.Fprintf(&b, "Message:\n%s\n\n", truncate(inquiry.Message, 500))
-		fmt.Fprintf(&b, "View the lead: %s/leads/detail?id=%s\n", base, lead.ID.String())
+		fmt.Fprintf(&b, "View this lead in your dashboard: %s/dashboard/leads/detail?id=%s\n", base, lead.ID.String())
 		fmt.Fprintf(&b, "View the property: %s/properties/detail?id=%s\n", base, property.ID.String())
 		return subject, b.String(), nil
 	case "new_lead":
@@ -40,7 +40,7 @@ func Render(appBaseURL string, eventType string, lead db.Lead, property *db.Prop
 		if lead.Phone.Valid && strings.TrimSpace(lead.Phone.String) != "" {
 			fmt.Fprintf(&b, "Phone: %s\n", strings.TrimSpace(lead.Phone.String))
 		}
-		fmt.Fprintf(&b, "\nView the lead: %s/leads/detail?id=%s\n", base, lead.ID.String())
+		fmt.Fprintf(&b, "\nView this lead in your dashboard: %s/dashboard/leads/detail?id=%s\n", base, lead.ID.String())
 		return subject, b.String(), nil
 	default:
 		return "", "", fmt.Errorf("unknown event type %q", eventType)

@@ -117,7 +117,7 @@ func TestProcessorSendsPendingRow(t *testing.T) {
 	if mail.To[0] != "agent@example.com" {
 		t.Fatalf("recipient: %v", mail.To)
 	}
-	for _, want := range []string{"Sea Villa", "Bea", "Love it", "/leads/detail?id="} {
+	for _, want := range []string{"Sea Villa", "Bea", "Love it", "/dashboard/leads/detail?id="} {
 		if !strings.Contains(mail.Subject, want) && !strings.Contains(mail.Body, want) {
 			t.Fatalf("email missing %q:\n%s\n%s", want, mail.Subject, mail.Body)
 		}
