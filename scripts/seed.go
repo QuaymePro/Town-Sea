@@ -111,10 +111,11 @@ func seedAdmin(ctx context.Context, db *sql.DB, force bool) error {
 
 	// Insert admin user
 	_, err = db.ExecContext(ctx, `
-		INSERT INTO users (id, email, password_hash, role, created_at, updated_at)
+		INSERT INTO users (id, email, name, password_hash, role, created_at, updated_at)
 		VALUES (
 			gen_random_uuid(),
 			'admin@townsea.com',
+			'TownSea Admin',
 			$1,
 			'admin',
 			NOW(),
