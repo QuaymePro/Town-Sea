@@ -4,12 +4,12 @@
 
 | Section | Name | Status | Commit | Verified | Notes |
 |---------|------|--------|--------|----------|-------|
-| A | Property edit UI | DONE | (b) | check 0 err; live PUT title/features/status | stay+toast, dirty guard, inline errors, 403→not-found UI |
-| B | Create new listing UI | DONE | (b) | check 0 err; live POST 201 draft → edit flow | draft default, → edit?id= on save |
-| C | Photo upload + management | DONE | (b) | live vs real B2: 3×201, list 3, reverse OK, del→2 + cover | XHR progress, sequential, SortableJS+rollback, confirm delete, Primary |
-| D | Features JSONB editor | DONE | (b) | live round-trip (year_built 2021→2022 bool/num preserved) | datalist + free-form, auto-detect types |
-| E | Map picker lat/lng | DONE | (b) | live: picker coords → radius search hit | click+drag+manual+clear, pair validation |
-| F | Dashboard card actions + status modal | DONE | (c) | live status cycle pub→arch→draft via same PUT shape | Edit/View/Status×3, full-object PUT |
+| A | Property edit UI | DONE | 255bbf2 | check 0 err; live PUT title/features/status | stay+toast, dirty guard, inline errors, 403→not-found UI |
+| B | Create new listing UI | DONE | 255bbf2 | check 0 err; live POST 201 draft → edit flow | draft default, → edit?id= on save |
+| C | Photo upload + management | DONE | 255bbf2 | live vs real B2: 3×201, list 3, reverse OK, del→2 + cover | XHR progress, sequential, SortableJS+rollback, confirm delete, Primary |
+| D | Features JSONB editor | DONE | 255bbf2 | live round-trip (year_built 2021→2022 bool/num preserved) | datalist + free-form, auto-detect types |
+| E | Map picker lat/lng | DONE | 255bbf2 | live: picker coords → radius search hit | click+drag+manual+clear, pair validation |
+| F | Dashboard card actions + status modal | DONE | 6e38ed2 | live status cycle pub→arch→draft via same PUT shape | Edit/View/Status×3, full-object PUT |
 | G | Backend unchanged verification | DONE | — | `git diff --name-only -- '*.go'` empty for app code; unit+integration green | seed.go INSERT fix is dev-script only (flagged) |
 
 ## Commits
