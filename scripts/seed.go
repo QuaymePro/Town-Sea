@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 
+	"github.com/joho/godotenv"
 	_ "github.com/lib/pq"
 	"golang.org/x/crypto/argon2"
 )
@@ -21,8 +22,16 @@ func main() {
 	force := flag.Bool("force", false, "Force seed even if data exists")
 	flag.Parse()
 
-	// Env comes from the shell (setup.ps1 / $env:DATABASE_URL). No .env
-	// autoload: keeps `go build ./...` free of extra module deps.
+	// Local convenience: load .env from the repo root (same pattern as
+	// cmd/server/main.go). Missing file is normal in production (real env
+	// vars) — INFO and continue. Unparseable file warns and continues.
+	if err := godotenv.Load(); err != nil {
+		if os.IsNotExist(err) {
+			log.Println("INFO no .env file found, relying on OS environment variables")
+		} else {
+			log.Printf("WARN could not parse .env file, relying on OS environment variables: %v", err)
+		}
+	}
 
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
@@ -419,8 +428,8 @@ func seedSavedSearches(ctx context.Context, db *sql.DB, force bool) error {
 		)
 
 		err = db.QueryRowContext(ctx, `
-			INSERT INTO users (id, email, password_hash, role, created_at, updated_at)
-			VALUES (gen_random_uuid(), $1, $2, 'client', NOW(), NOW())
+			INSERT INTO users (id, email, password_hash, role, name, created_at, updated_at)
+			VALUES (gen_random_uuid(), $1, $2, 'client', 'Test Client', NOW(), NOW())
 			RETURNING id
 		`, "client@townsea.com", hashString).Scan(&userID)
 		if err != nil {
