@@ -10,7 +10,7 @@ import Layout from '../../layouts/Layout.astro';
           <h1 class="text-3xl font-semibold tracking-tight">My properties</h1>
           <p class="mt-1 text-sm text-neutral-500">Your listings in every status. Ownership is enforced by the backend session.</p>
         </div>
-        <a href="/properties/new" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">+ New listing</a>
+        <a href="/dashboard/properties/new" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">+ New listing</a>
       </div>
 
       <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -37,7 +37,7 @@ import Layout from '../../layouts/Layout.astro';
   </main>
 
   <script>
-    import { getMine, getMe } from '../../lib/api';
+    import { getMine, getMe, updateProperty, type PropertyInput } from '../../lib/api';
     import { money, escapeHtml } from '../../lib/format';
     import type { Property } from '../../lib/api';
 
@@ -48,6 +48,7 @@ import Layout from '../../layouts/Layout.astro';
 
     let all: Property[] = [];
     let status = '';
+    let statusTarget: string | null = null;
 
     const statusColor: Record<string, string> = {
       published: 'bg-green-100 text-green-800',
@@ -78,14 +79,15 @@ import Layout from '../../layouts/Layout.astro';
           </div>
           <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.listing_type)} · ${escapeHtml(p.property_type)} · ${escapeHtml(p.city)}</p>
           <p class="mt-2 text-xl font-semibold">${money(dp.amount, dp.currency)}</p>
-          <div class="mt-3 flex gap-2 text-sm">
+          <div class="mt-3 flex flex-wrap gap-2 text-sm">
+            <a href="/dashboard/properties/edit?id=${p.id}" class="rounded-lg bg-neutral-900 px-3 py-1.5 font-medium text-white hover:bg-neutral-800">Edit</a>
             <a href="/properties/detail?id=${p.id}" class="rounded-lg border border-neutral-300 px-3 py-1.5 hover:bg-neutral-50">View public</a>
-            <button data-edit="${p.id}" class="rounded-lg border border-neutral-300 px-3 py-1.5 text-neutral-500 hover:bg-neutral-50" title="Property editing UI is deferred">Edit (soon)</button>
+            <button data-status-for="${p.id}" class="rounded-lg border border-neutral-300 px-3 py-1.5 hover:bg-neutral-50">Status: ${escapeHtml(p.status)}</button>
           </div>`;
         listEl.appendChild(card);
       }
-      listEl.querySelectorAll('[data-edit]').forEach((b) =>
-        b.addEventListener('click', () => alert('Property editing is coming in a later stage.'))
+      listEl.querySelectorAll('[data-status-for]').forEach((b) =>
+        b.addEventListener('click', () => openStatusModal((b as HTMLElement).dataset.statusFor!)),
       );
       document.querySelectorAll('.status-btn').forEach((b) => {
         const active = (b as HTMLElement).dataset.status === status;
@@ -117,5 +119,91 @@ import Layout from '../../layouts/Layout.astro';
     );
     (document.getElementById('d-q') as HTMLInputElement).addEventListener('input', render);
     load();
+
+    /** PUT replaces the whole object — rebuild the full input from the loaded row, changing only status. */
+    function toInput(p: Property, nextStatus: string): PropertyInput {
+      return {
+        title: p.title,
+        description: p.description ?? '',
+        listing_type: p.listing_type,
+        property_type: p.property_type,
+        status: nextStatus,
+        price_amount: Number(p.price_amount),
+        price_currency: p.price_currency,
+        bedrooms: p.bedrooms,
+        bathrooms: p.bathrooms,
+        area_value: p.area_value != null ? Number(p.area_value) : null,
+        area_unit: p.area_unit,
+        address_line: p.address_line,
+        city: p.city,
+        region: p.region ?? '',
+        country: p.country,
+        postal_code: p.postal_code ?? '',
+        latitude: p.latitude,
+        longitude: p.longitude,
+        features: p.features ?? {},
+      };
+    }
+
+    function openStatusModal(id: string) {
+      statusTarget = id;
+      const p = all.find((r) => r.id === id);
+      document.querySelectorAll('input[name="st"]').forEach((r) => {
+        (r as HTMLInputElement).checked = (r as HTMLInputElement).value === p?.status;
+      });
+      document.getElementById('st-error')!.classList.add('hidden');
+      document.getElementById('st-bg')!.classList.remove('hidden');
+      document.getElementById('st-modal')!.classList.remove('hidden');
+    }
+
+    function closeStatusModal() {
+      statusTarget = null;
+      document.getElementById('st-bg')!.classList.add('hidden');
+      document.getElementById('st-modal')!.classList.add('hidden');
+    }
+
+    document.getElementById('st-cancel')!.addEventListener('click', closeStatusModal);
+    document.getElementById('st-bg')!.addEventListener('click', closeStatusModal);
+    document.getElementById('st-confirm')!.addEventListener('click', async () => {
+      if (!statusTarget) return;
+      const p = all.find((r) => r.id === statusTarget);
+      const next = (document.querySelector('input[name="st"]:checked') as HTMLInputElement)?.value;
+      if (!p || !next || next === p.status) {
+        closeStatusModal();
+        return;
+      }
+      const btn = document.getElementById('st-confirm') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        const updated = await updateProperty(p.id, toInput(p, next));
+        all = all.map((r) => (r.id === p.id ? updated : r));
+        closeStatusModal();
+        render();
+      } catch (err: any) {
+        const box = document.getElementById('st-error')!;
+        box.textContent = err.message || 'Could not change status.';
+        box.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
   </script>
+
+  <!-- Status change modal -->
+  <div id="st-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="st-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Change status">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Change status</h2>
+      <div class="mt-3 space-y-2 text-sm">
+        <label class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2"><input type="radio" name="st" value="draft" class="h-4 w-4" /> Draft <span class="text-neutral-500">— hidden everywhere except your dashboard</span></label>
+        <label class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2"><input type="radio" name="st" value="published" class="h-4 w-4" /> Published <span class="text-neutral-500">— visible in public search</span></label>
+        <label class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2"><input type="radio" name="st" value="archived" class="h-4 w-4" /> Archived <span class="text-neutral-500">— retired, hidden from search</span></label>
+      </div>
+      <p id="st-error" class="hidden mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="st-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="st-confirm" type="button" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Apply</button>
+      </div>
+    </div>
+  </div>
 </Layout>
