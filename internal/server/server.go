@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -22,6 +23,11 @@ import (
 	"github.com/townandsea/townandsea/internal/ratelimit"
 	"github.com/townandsea/townandsea/internal/storage"
 )
+
+// corsAllowMethods is the single source for the CORS allow-list. The
+// startup self-check (checkCORSMethodCoverage) compares it against the
+// methods actually registered so the two can never drift silently.
+var corsAllowMethods = []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 
 // Server wraps the Echo instance and application state.
 type Server struct {
@@ -64,7 +70,7 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 	e.Use(middleware.Secure())
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
 		AllowOrigins:     []string{"http://localhost:4321", "http://localhost:3000"},
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowMethods:     corsAllowMethods,
 		AllowHeaders:     []string{"Content-Type", "Authorization"},
 		AllowCredentials: true,
 	}))
@@ -173,10 +179,37 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		srv := &Server{echo: e, cfg: cfg, db: sqlDB, q: q}
 		srv.notifyProc = startNotifier(q, cfg)
 		srv.alertProc = startAlerter(q, ph, cfg)
+		checkCORSMethodCoverage(e)
 		return srv, nil
 	}
 
 	return &Server{echo: e, cfg: cfg, db: sqlDB, q: q}, nil
+}
+
+// checkCORSMethodCoverage logs a WARN for every registered route method
+// missing from corsAllowMethods. Browsers enforce CORS preflight while
+// curl and integration tests bypass it entirely, so without this check a
+// new route method surfaces only as a mysterious browser-only failure
+// (Stage-11B lesson). Warn-only: never fatal, never behavior-changing.
+func checkCORSMethodCoverage(e *echo.Echo) {
+	allowed := make(map[string]bool, len(corsAllowMethods))
+	for _, m := range corsAllowMethods {
+		allowed[strings.ToUpper(m)] = true
+	}
+	missing := make(map[string]bool)
+	for _, r := range e.Routes() {
+		// Echo registers its 404 handler under a sentinel method that
+		// never appears on the wire — not a real route method.
+		if r.Method == echo.RouteNotFound {
+			continue
+		}
+		if m := strings.ToUpper(r.Method); !allowed[m] {
+			missing[m] = true
+		}
+	}
+	for m := range missing {
+		slog.Warn("server: CORS allow-list missing registered route method; browser requests with this method will fail preflight", "method", m)
+	}
 }
 
 // startAlerter wires the saved-search alert processor. Same SMTP gating as

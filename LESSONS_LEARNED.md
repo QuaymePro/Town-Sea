@@ -70,3 +70,17 @@ start of every session, alongside the stage contract and progress log.
     the alert processor leaves `last_alert_sent_at` untouched on failed
     sends, so the next tick re-attempts (intended "under-send, never
     double-send" tradeoff).
+
+13. **CORS allowed-methods must stay in sync with registered route
+    methods (Stage-11B hotfix).** Symptom: browser `fetch` fails with
+    `net::ERR_FAILED` / "Failed to fetch" for a specific HTTP method
+    on an endpoint that works fine via curl and passes integration
+    tests. Root cause: Echo's `CORSWithConfig` uses an explicit
+    `AllowMethods` list; a route registered with a method outside that
+    list dies at the browser preflight stage, which curl and Go tests
+    bypass entirely. Prevention: (a) keep `corsAllowMethods` in
+    `internal/server/server.go` covering every registered method;
+    (b) `checkCORSMethodCoverage` logs a WARN at startup naming any
+    drift; (c) when adding a route with a new method, check the CORS
+    config in the same change. Green integration tests do NOT imply
+    CORS correctness — only a real browser triggers preflight.
