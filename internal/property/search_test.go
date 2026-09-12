@@ -6,11 +6,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"os"
 	"testing"
 
 	"github.com/labstack/echo/v4"
 	_ "github.com/lib/pq"
+
+	"github.com/townandsea/townandsea/internal/testdb"
 )
 
 // Hand-checked geography (center: Monte-Carlo Casino 43.7390, 7.4270):
@@ -22,10 +23,7 @@ const searchCenter = "lat=43.7390&lng=7.4270"
 
 func openTestDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://postgres@localhost:5432/townandsea?sslmode=disable"
-	}
+	dbURL := testdb.URL(t)
 	sqlDB, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		t.Fatalf("open db: %v", err)

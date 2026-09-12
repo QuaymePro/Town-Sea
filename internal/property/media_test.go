@@ -13,7 +13,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -25,6 +24,7 @@ import (
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/storage"
+	"github.com/townandsea/townandsea/internal/testdb"
 )
 
 func newMediaEcho(q *db.Queries, cfg *config.Config, st *storage.Fake) *echo.Echo {
@@ -51,10 +51,7 @@ func newMediaEcho(q *db.Queries, cfg *config.Config, st *storage.Fake) *echo.Ech
 
 func openMediaDB(t *testing.T) *sql.DB {
 	t.Helper()
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://postgres@localhost:5432/townandsea?sslmode=disable"
-	}
+	dbURL := testdb.URL(t)
 	sqlDB, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		t.Fatalf("open db: %v", err)

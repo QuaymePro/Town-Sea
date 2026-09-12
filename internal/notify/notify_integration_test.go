@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -22,14 +21,12 @@ import (
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/lead"
+	"github.com/townandsea/townandsea/internal/testdb"
 )
 
 func openTestDB(t *testing.T) (*sql.DB, *db.Queries, func()) {
 	t.Helper()
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://postgres@localhost:5432/townandsea?sslmode=disable"
-	}
+	dbURL := testdb.URL(t)
 	sqlDB, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		t.Fatalf("open: %v", err)

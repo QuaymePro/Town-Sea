@@ -4,17 +4,15 @@ package dbtest_test
 
 import (
 	"database/sql"
-	"os"
 	"testing"
 
 	_ "github.com/lib/pq"
+
+	"github.com/townandsea/townandsea/internal/testdb"
 )
 
 func TestDatabaseConnection(t *testing.T) {
-	dbURL := os.Getenv("DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("DATABASE_URL not set")
-	}
+	dbURL := testdb.URL(t)
 	db, err := sql.Open("postgres", dbURL)
 	if err != nil {
 		t.Fatalf("open: %v", err)

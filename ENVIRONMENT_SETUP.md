@@ -14,6 +14,20 @@ production path). Required: `DATABASE_URL`. Optional: SMTP settings
 `ALERT_INTERVAL` (default `15m`), storage settings. See
 `internal/config/config.go` for the full list.
 
+## Test database (integration suites wipe tables)
+
+Integration tests (`go test -tags=integration`) NEVER touch the dev
+database. They resolve their database via `internal/testdb`:
+
+1. `TEST_DATABASE_URL` when set (local runs, CI overrides).
+2. Otherwise `postgres://postgres@localhost:5432/townandsea_test`.
+
+One-time local setup: `createdb -U postgres townandsea_test`, then
+`migrate -path db/migrations -database "$TEST_DATABASE_URL" up`.
+As a safety net the harness refuses to run if the resolved test
+database names the same database as `DATABASE_URL` — dev data
+(Sleone's accounts, saved searches, seed users) survives every run.
+
 ## Resend SMTP recipient limitation (dev/test)
 
 The current Resend account is on the free tier WITHOUT a verified
