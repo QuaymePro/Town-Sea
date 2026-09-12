@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Astro
+.astro/
+
+# Playwright (generated; see e2e/README.md)
+test-results/
+playwright-report/
+.playwright/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

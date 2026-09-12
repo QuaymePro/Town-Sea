@@ -1,0 +1,44 @@
+import { defineConfig, devices } from '@playwright/test';
+
+// E2E for Town&Sea frontend (Stage-11 setup).
+//
+// Servers are NOT auto-started: start the backend (:8080) and the
+// frontend (:4321, `npm run dev` or `npm run preview`) yourself, and
+// apply the seed (`go run ./scripts/seed.go`) before running. This
+// matches the local workflow and keeps CI wiring explicit (see the
+// deferred CI-E2E note in e2e/README.md).
+//
+//   npm run e2e          # full suite, chromium
+//   npm run e2e:headed   # watch it in a real browser window
+//   npm run e2e:ui       # interactive Playwright UI
+export default defineConfig({
+  testDir: './tests',
+  timeout: 30 * 1000,
+  expect: { timeout: 5 * 1000 },
+  // Serial: the backend rate-limits /auth/login per IP (Stage-04), so
+  // parallel workers would 429 each other during login storms.
+  workers: 1,
+  fullyParallel: false,
+  retries: 0,
+  // Paths resolve relative to this config file (e2e/), hence the ../ —
+  // artifacts land in frontend/test-results/ and frontend/playwright-report/.
+  outputDir: '../test-results',
+  reporter: [['html', { outputFolder: '../playwright-report' }]],
+  use: {
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4321',
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+  },
+  projects: [
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // Opt-in only (`--project=mobile-chrome`); keeps default runs fast.
+      name: 'mobile-chrome',
+      use: { ...devices['Pixel 7'] },
+    },
+  ],
+});
