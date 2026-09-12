@@ -76,25 +76,26 @@ func main() {
 }
 
 func seedAdmin(ctx context.Context, db *sql.DB, force bool) error {
-	// Check if admin exists
+	// Idempotency is scoped to the seed's OWN account (email-specific): other
+	// admins in the table must never suppress creating admin@townsea.com.
 	var count int
-	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE role = 'admin'").Scan(&count)
+	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE email = 'admin@townsea.com'").Scan(&count)
 	if err != nil {
 		return fmt.Errorf("failed to check admin existence: %w", err)
 	}
 
 	if count > 0 && !force {
-		log.Println("ℹ️  Admin user already exists (use -force to override)")
+		log.Println("ℹ️  admin@townsea.com already exists (use -force to recreate it)")
 		return nil
 	}
 
 	if count > 0 && force {
-		// Delete existing admin
-		_, err := db.ExecContext(ctx, "DELETE FROM users WHERE role = 'admin'")
+		// Delete only the seed's own admin account — never other admins.
+		_, err := db.ExecContext(ctx, "DELETE FROM users WHERE email = 'admin@townsea.com'")
 		if err != nil {
 			return fmt.Errorf("failed to delete existing admin: %w", err)
 		}
-		log.Println("🗑️  Removed existing admin")
+		log.Println("🗑️  Removed existing admin@townsea.com")
 	}
 
 	// Generate password hash for "townandseaAD"
@@ -401,11 +402,16 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 }
 
 func seedSavedSearches(ctx context.Context, db *sql.DB, force bool) error {
-	// Get a regular user (client) for saved searches
+	// Idempotency is scoped to the seed's OWN client account: reuse
+	// client@townsea.com when present, create it otherwise. Other clients
+	// in the table never satisfy this check.
 	var userID string
-	err := db.QueryRowContext(ctx, "SELECT id FROM users WHERE role = 'client' LIMIT 1").Scan(&userID)
-	if err != nil {
-		// If no client exists, create one
+	err := db.QueryRowContext(ctx, "SELECT id FROM users WHERE email = 'client@townsea.com' LIMIT 1").Scan(&userID)
+	if err != nil && err != sql.ErrNoRows {
+		return fmt.Errorf("failed to look up seed client: %w", err)
+	}
+	if err == sql.ErrNoRows {
+		// No seed client exists, create one
 		log.Println("ℹ️  No client user found, creating one...")
 
 		salt := make([]byte, 16)
