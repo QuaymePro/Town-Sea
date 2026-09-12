@@ -1,0 +1,46 @@
+# Agent Workflow — Town&Sea
+
+Standing rules for implementation agents. Stage contracts in
+`.ai/stages/` define *what* to build; this file defines *how* to
+verify and operate across stages.
+
+## Frontend verification via Playwright (standing rule)
+
+Any future stage that adds or modifies frontend code MUST include
+Playwright end-to-end tests for the new or modified functionality.
+This applies to:
+
+- New pages (dashboard views, edit forms, detail pages)
+- New interactive components (modals, drag-and-drop, status changes)
+- Modified existing flows
+
+Why: Stages 09, 11A, and 11B all shipped with "physical browser
+testing NOT VERIFIED" because the agent's environment had no browser.
+Playwright closes this gap permanently.
+
+Where: `frontend/e2e/tests/` — one spec file per feature area.
+
+How to run:
+
+- `npm run e2e` — full suite, chromium
+- `npm run e2e:headed` — watch it in a browser
+- `npm run e2e:ui` — Playwright's interactive UI
+- Servers (backend `:8080`, frontend `:4321`) must be running;
+  seed must be applied (see `frontend/e2e/README.md`)
+
+What to test (minimum per stage):
+
+- Happy path: the primary new action works end-to-end in a real browser
+- Authorization: cross-user access shows the expected 404/403 in the UI
+- Error handling: at least one failure path shows a friendly message
+
+Not everything — focus on the highest-value flows. Don't gold-plate.
+
+Evidence requirement: every frontend stage's Final Report must
+include the actual Playwright run output (pass/fail counts, and
+screenshot/trace references for any failure). "NOT VERIFIED" for
+browser UI is no longer acceptable.
+
+Dev DB safety: E2E tests must clean up test data they create, or use
+uniquely-named entities to avoid polluting the dev DB. Any E2E-only
+backend changes must run against `TEST_DATABASE_URL`.

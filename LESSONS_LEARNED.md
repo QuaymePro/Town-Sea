@@ -84,3 +84,12 @@ start of every session, alongside the stage contract and progress log.
     drift; (c) when adding a route with a new method, check the CORS
     config in the same change. Green integration tests do NOT imply
     CORS correctness — only a real browser triggers preflight.
+
+14. **Browser-only bugs slip past integration tests — Playwright is
+    now the standard for frontend verification (Stage-11 setup).**
+    CORS preflight, UI state, and real-network behavior are invisible
+    to Go tests and curl. Stages 09/11A/11B shipped "NOT VERIFIED"
+    for physical browsers; their flows are now retroactively covered
+    by `frontend/e2e/tests/` (search, property-edit, leads), and the
+    standing rule in `AGENT_WORKFLOW.md` requires E2E for every
+    future frontend stage.

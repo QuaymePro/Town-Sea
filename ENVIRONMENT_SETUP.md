@@ -41,3 +41,16 @@ For local testing: use the account owner's email as the recipient
 
 To enable real recipients: verify a domain at resend.com/domains,
 then update `SMTP_FROM_ADDRESS` to an address on that domain.
+
+## Playwright E2E (project-level install, not global)
+
+```bash
+cd frontend
+npm install -D @playwright/test
+npx playwright install chromium
+```
+
+- `PLAYWRIGHT_BASE_URL` (default `http://localhost:4321`) — frontend under test.
+- `PLAYWRIGHT_API_URL` (default `http://localhost:8080`) — backend API for test setup.
+- Both servers must be running; seed must be applied (`go run ./scripts/seed.go`).
+- Full guide: `frontend/e2e/README.md`. Standing rule: `AGENT_WORKFLOW.md`.
