@@ -101,6 +101,35 @@ import Layout from '../../layouts/Layout.astro';
       document.getElementById('agent-slug')!.textContent = '@' + profile.slug;
       document.getElementById('listing-count')!.textContent = String(profile.listing_count);
 
+      // --- OG tags + JSON-LD (Stage-12A) ---
+      const origin = window.location.origin;
+      const pageUrl = origin + '/agents/detail?slug=' + profile.slug;
+      const ogTitle = profile.name + ' — Town&Sea Agent';
+      const ogDesc = profile.bio ? profile.bio.slice(0, 200) : `${profile.name} — luxury real estate agent on Town&Sea. ${profile.listing_count} published listings.`;
+      const ogImg = origin + '/og-default.png';
+      const setMeta = (prop: string, content: string) => {
+        let el = document.querySelector(`meta[property="${prop}"], meta[name="${prop}"]`) as HTMLMetaElement;
+        if (!el) { el = document.createElement('meta'); el.setAttribute(prop.startsWith('og:') ? 'property' : 'name', prop); document.head.appendChild(el); }
+        el.content = content;
+      };
+      setMeta('og:title', ogTitle); setMeta('og:description', ogDesc); setMeta('og:image', ogImg);
+      setMeta('og:url', pageUrl); setMeta('og:type', 'profile');
+      setMeta('twitter:title', ogTitle); setMeta('twitter:description', ogDesc); setMeta('twitter:image', ogImg);
+      document.title = ogTitle;
+      let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
+      if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+      canonical.href = pageUrl;
+
+      // JSON-LD RealEstateAgent
+      const jsonLd: Record<string, any> = {
+        '@context': 'https://schema.org', '@type': 'RealEstateAgent',
+        name: profile.name, url: pageUrl, description: ogDesc,
+      };
+      if (profile.social_links) { jsonLd.sameAs = Object.values(profile.social_links).filter(Boolean); }
+      const ldScript = document.createElement('script');
+      ldScript.type = 'application/ld+json'; ldScript.textContent = JSON.stringify(jsonLd);
+      document.head.appendChild(ldScript);
+
       if (profile.bio) {
         const bioEl = document.getElementById('agent-bio')!;
         bioEl.textContent = profile.bio;

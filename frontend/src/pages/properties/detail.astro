@@ -69,6 +69,46 @@ import Layout from '../../layouts/Layout.astro';
       return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
     }
 
+    function setMeta(property: string, content: string) {
+      let el = document.querySelector(`meta[property="${property}"], meta[name="${property}"]`) as HTMLMetaElement;
+      if (!el) { el = document.createElement('meta'); el.setAttribute(property.startsWith('og:') ? 'property' : 'name', property); document.head.appendChild(el); }
+      el.content = content;
+    }
+
+    function setupShareButtons(title: string, url: string) {
+      const container = document.getElementById('share-buttons');
+      if (!container) return;
+      const eUrl = encodeURIComponent(url);
+      const eText = encodeURIComponent(title);
+      const btns = [
+        { l: 'WA', h: `https://wa.me/?text=${eText}%20${eUrl}`, t: 'WhatsApp' },
+        { l: 'X', h: `https://twitter.com/intent/tweet?text=${eText}&url=${eUrl}`, t: 'Twitter/X' },
+        { l: 'in', h: `https://www.linkedin.com/sharing/share-offsite/?url=${eUrl}`, t: 'LinkedIn' },
+        { l: 'FB', h: `https://www.facebook.com/sharer/sharer.php?u=${eUrl}`, t: 'Facebook' },
+      ];
+      for (const b of btns) {
+        const a = document.createElement('a');
+        a.href = b.h; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = b.t;
+        a.className = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-neutral-100 text-xs font-medium text-neutral-600 hover:bg-neutral-200';
+        a.textContent = b.l;
+        container.appendChild(a);
+      }
+      const cp = document.createElement('button');
+      cp.title = 'Copy link';
+      cp.className = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-neutral-100 text-xs font-medium text-neutral-600 hover:bg-neutral-200';
+      cp.textContent = '🔗';
+      cp.onclick = () => { navigator.clipboard.writeText(url).then(() => { cp.textContent = '✓'; setTimeout(() => { cp.textContent = '🔗'; }, 2000); }); };
+      container.appendChild(cp);
+      if (navigator.share) {
+        const sb = document.createElement('button');
+        sb.title = 'Share'; sb.className = 'inline-flex h-7 w-7 items-center justify-center rounded-full bg-neutral-100 text-xs font-medium text-neutral-600 hover:bg-neutral-200';
+        sb.textContent = '↗';
+        sb.onclick = () => { navigator.share({ title, url }); };
+        container.appendChild(sb);
+      }
+      container.classList.remove('hidden');
+    }
+
     async function load() {
       if (!id) {
         errorEl.textContent = 'Missing property id.';
@@ -102,6 +142,8 @@ import Layout from '../../layouts/Layout.astro';
             </select>
           </div>
           <p class="text-xs text-neutral-400">Canonical: ${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)} · converted at read time, never stored.</p>
+          <!-- Share buttons -->
+          <div id="share-buttons" class="hidden mt-4 flex items-center gap-2"></div>
           ${p.description ? `<p class="mt-4 text-sm text-neutral-700">${escapeHtml(p.description)}</p>` : ''}
           <p class="mt-3 text-xs text-neutral-400">Listed by agent <span class="font-mono">${escapeHtml(String(p.agent_id).slice(0, 8))}</span> · status: ${escapeHtml(p.status)}</p>
           <div class="mt-4">
@@ -126,6 +168,41 @@ import Layout from '../../layouts/Layout.astro';
             document.getElementById('detail-map')!.innerHTML = '<p class="p-4 text-sm text-neutral-400">Map unavailable (network required for tiles).</p>';
           }
         }
+
+        // --- OG tags, JSON-LD, share buttons (Stage-12A) ---
+        const origin = window.location.origin;
+        const pageUrl = origin + '/properties/detail?id=' + p.id;
+        const ogTitle = p.title + ' — Town&Sea';
+        const ogDesc = (p.description || `${p.property_type} in ${p.city}, ${p.country}`).slice(0, 200);
+        const ogImg = p.cover_thumbnail_url || (origin + '/og-default.png');
+        setMeta('og:title', ogTitle);
+        setMeta('og:description', ogDesc);
+        setMeta('og:image', ogImg);
+        setMeta('og:url', pageUrl);
+        setMeta('og:type', 'website');
+        setMeta('twitter:title', ogTitle);
+        setMeta('twitter:description', ogDesc);
+        setMeta('twitter:image', ogImg);
+        document.title = ogTitle;
+        let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
+        if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+        canonical.href = pageUrl;
+
+        // JSON-LD RealEstateListing
+        const jsonLd = {
+          '@context': 'https://schema.org', '@type': 'RealEstateListing',
+          name: p.title, description: ogDesc, url: pageUrl, image: ogImg,
+          address: { '@type': 'PostalAddress', streetAddress: p.address_line, addressLocality: p.city, addressRegion: p.region, addressCountry: p.country },
+          offers: { '@type': 'Offer', price: p.price_amount, priceCurrency: p.price_currency },
+        };
+        const ldScript = document.createElement('script');
+        ldScript.type = 'application/ld+json';
+        ldScript.textContent = JSON.stringify(jsonLd);
+        document.head.appendChild(ldScript);
+
+        // Share buttons
+        setupShareButtons(ogTitle, pageUrl);
+
         await loadMedia();
         document.getElementById('cur-sel')!.addEventListener('change', (e) => {
           currency = (e.target as HTMLSelectElement).value;

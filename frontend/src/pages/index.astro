@@ -1,8 +1,22 @@
 ---
 import Layout from '../layouts/Layout.astro';
+
+const orgJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'Town&Sea',
+  url: Astro.url.origin,
+  description: 'Luxury Real Estate in Monaco — discover premium properties with expert local agents.',
+};
 ---
 
-<Layout title="Town&Sea">
+<Layout
+  title="Town&Sea — Luxury Real Estate in Monaco"
+  description="Discover luxury properties in Monaco with expert local agents. Town&Sea connects buyers with premium real estate across Monaco and the French Riviera."
+  ogType="website"
+  canonical={Astro.url.href}
+>
+  <script type="application/ld+json" set:html={JSON.stringify(orgJsonLd)} />
   <main class="flex min-h-screen flex-col items-center justify-center bg-neutral-50 px-4">
     <div class="w-full max-w-xl text-center">
       <h1 class="text-4xl font-bold tracking-tight text-neutral-900">

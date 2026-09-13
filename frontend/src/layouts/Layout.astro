@@ -2,9 +2,25 @@
 interface Props {
   title: string;
   description?: string;
+  ogImage?: string;
+  ogUrl?: string;
+  ogType?: string;
+  canonical?: string;
 }
 
-const { title, description = 'Town&Sea — Luxury Real Estate in Monaco' } = Astro.props;
+const {
+  title,
+  description = 'Town&Sea — Luxury Real Estate in Monaco',
+  ogImage = '/og-default.png',
+  ogUrl,
+  ogType = 'website',
+  canonical,
+} = Astro.props;
+
+const siteName = 'Town&Sea';
+const base = Astro.url.origin;
+const fullOgImage = ogImage.startsWith('http') ? ogImage : base + ogImage;
+const fullUrl = ogUrl || Astro.url.href;
 ---
 
 <!doctype html>
@@ -15,6 +31,23 @@ const { title, description = 'Town&Sea — Luxury Real Estate in Monaco' } = Ast
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
+
+    {/* Open Graph */}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={fullOgImage} />
+    <meta property="og:url" content={fullUrl} />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content={siteName} />
+
+    {/* Twitter Card */}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={fullOgImage} />
+
+    {/* Canonical */}
+    {canonical && <link rel="canonical" href={canonical} />}
   </head>
   <body class="min-h-screen bg-white text-neutral-900 antialiased">
     <slot />
