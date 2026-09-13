@@ -237,7 +237,14 @@ func (h *Handler) CreateContact(c echo.Context) error {
 	if req.Message == "" {
 		return observe.RespondError(c, http.StatusBadRequest, "message is required", nil)
 	}
-	lead, err := h.findOrCreateLead(c.Request().Context(), req.Name, req.Email, req.Phone, "contact_us", nil)
+	// Stage-12A: optional agent assignment for agent-profile contact form.
+	var assignAgent *uuid.UUID
+	if aid := strings.TrimSpace(req.AgentID); aid != "" {
+		if parsed, err := uuid.Parse(aid); err == nil {
+			assignAgent = &parsed
+		}
+	}
+	lead, err := h.findOrCreateLead(c.Request().Context(), req.Name, req.Email, req.Phone, "contact_us", assignAgent)
 	if err != nil {
 		return observe.RespondError(c, http.StatusInternalServerError, "failed to record contact", err)
 	}

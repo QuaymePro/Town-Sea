@@ -43,6 +43,8 @@ type contactRequest struct {
 	Email   string `json:"email"`
 	Phone   string `json:"phone"`
 	Message string `json:"message"`
+	// Stage-12A: optional agent assignment for agent-profile contact form.
+	AgentID string `json:"agent_id"`
 }
 
 type patchRequest struct {

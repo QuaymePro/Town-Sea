@@ -513,3 +513,66 @@ export async function adminReactivateUser(userId: string): Promise<AdminUser> {
   });
   return jsonOrThrow(res);
 }
+
+// --- Stage-12A: public agent profiles (no auth required) ---
+
+export interface AgentProfile {
+  id: string;
+  name: string;
+  slug: string;
+  bio: string;
+  social_links: Record<string, string> | null;
+  created_at: string;
+  listing_count: number;
+}
+
+export interface AgentListing {
+  id: string;
+  title: string;
+  description: string;
+  listing_type: string;
+  property_type: string;
+  price_amount: string;
+  price_currency: string;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  area_value?: string | null;
+  area_unit?: string | null;
+  address_line: string;
+  city: string;
+  region: string;
+  country: string;
+  cover_thumbnail_url?: string | null;
+  created_at: string;
+}
+
+export interface AgentListingsResponse {
+  properties: AgentListing[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Public agent profile by slug. */
+export async function getAgentProfile(slug: string): Promise<AgentProfile> {
+  const res = await fetch(`${apiBase}/api/v1/agents/by-slug/${encodeURIComponent(slug)}`);
+  if (res.status === 404) throw coded(404, 'Agent not found.');
+  return jsonOrThrow(res);
+}
+
+/** Public published listings for an agent. */
+export async function getAgentListings(agentId: string, limit = 20, offset = 0): Promise<AgentListingsResponse> {
+  const res = await fetch(`${apiBase}/api/v1/agents/${agentId}/listings?limit=${limit}&offset=${offset}`);
+  if (res.status === 404) throw coded(404, 'Agent not found.');
+  return jsonOrThrow(res);
+}
+
+/** Contact an agent (general contact with optional agent assignment). */
+export async function contactAgent(agentId: string, data: { name: string; email: string; phone?: string; message: string }): Promise<void> {
+  const res = await fetch(`${apiBase}/api/v1/contact`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...data, agent_id: agentId }),
+  });
+  await jsonOrThrow(res);
+}
