@@ -4,7 +4,7 @@ import { loginAsAdmin, API_BASE, AGENT_PASSWORD } from '../helpers/auth';
 const stamp = Date.now() % 100000;
 const testEmail = `e2e-admin-user-${stamp}@example.com`;
 
-test('user list loads, create user, change role, self-demote guard', async ({ page, request }) => {
+test('user list loads, create user, change role, self-demote guard', async ({ page, _request }) => {
   await loginAsAdmin(page);
 
   // List loads
