@@ -13,6 +13,7 @@ import (
 	_ "github.com/lib/pq"
 
 	"github.com/townandsea/townandsea/internal/admin"
+	"github.com/townandsea/townandsea/internal/agent"
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
@@ -130,6 +131,11 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		adminH.SetConfig(cfg)
 		v1.GET("/agents", adminH.ListAgents, auth.RequireRole("admin"))
 		admin.GET("/system", adminH.GetSystemInfo)
+
+		// Stage-12A: public agent profile endpoints (no auth required).
+		agentH := agent.NewHandlerWithStorage(q, newStorageFromConfig(cfg))
+		v1.GET("/agents/by-slug/:slug", agentH.GetAgentProfile)
+		v1.GET("/agents/:id/listings", agentH.GetAgentListings)
 
 		// Stage-02: property aggregate (Stage-06: storage injected for media).
 		ph := property.NewHandlerWithStorage(q, cfg, newStorageFromConfig(cfg))
