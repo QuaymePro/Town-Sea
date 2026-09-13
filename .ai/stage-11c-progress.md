@@ -6,7 +6,8 @@
 | A       | complete  | ✓        | b99ee6b | Admin hub + KPIs |
 | B       | complete  | ✓        | f87f116 | User management |
 | C       | complete  | ✓        | cd5e5ca | Agent directory |
-| D       | in-progress | —      |        | Property oversight |
+| D       | complete  | ✓        | a580162 | Property oversight |
+| E       | in-progress | —      |        | System config view |
 | C       | pending   | —        | —      | Agent directory |
 | D       | pending   | —        | —      | Property oversight |
 | E       | pending   | —        | —      | System config view |

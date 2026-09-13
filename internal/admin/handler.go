@@ -4,23 +4,31 @@ package admin
 import (
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 
 	"github.com/townandsea/townandsea/internal/auth"
+	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/observe"
 )
 
 // Handler serves admin-only endpoints.
 type Handler struct {
-	q *db.Queries
+	q   *db.Queries
+	cfg *config.Config
 }
 
 func NewHandler(q *db.Queries) *Handler {
 	return &Handler{q: q}
+}
+
+// SetConfig injects application config for system info display.
+func (h *Handler) SetConfig(cfg *config.Config) {
+	h.cfg = cfg
 }
 
 // --- Response types ---
@@ -187,6 +195,66 @@ func (h *Handler) GetStats(c echo.Context) error {
 		Properties24h:       stats.Properties24h,
 		Users24h:            stats.Users24h,
 	})
+}
+
+// --- System info ---
+
+type systemInfoResponse struct {
+	SMTPConfigured    bool   `json:"smtp_configured"`
+	SMTPHost          string `json:"smtp_host"`
+	StorageConfigured bool   `json:"storage_configured"`
+	StorageBucket     string `json:"storage_bucket"`
+	SentryConfigured  bool   `json:"sentry_configured"`
+	AlertInterval     string `json:"alert_interval"`
+	NotifyInterval    string `json:"notify_interval"`
+	Environment       string `json:"environment"`
+	MigrationVersion  string `json:"migration_version"`
+}
+
+// GetSystemInfo GET /api/v1/admin/system — admin-only, read-only.
+func (h *Handler) GetSystemInfo(c echo.Context) error {
+	// Migration version (latest applied)
+	migrationVersion := "unknown"
+	if versions, err := h.q.ListSchemaVersions(c.Request().Context()); err == nil && len(versions) > 0 {
+		last := versions[len(versions)-1]
+		migrationVersion = last.Version
+	}
+
+	resp := systemInfoResponse{
+		SMTPConfigured:    h.cfg != nil && h.cfg.SMTPHost != "",
+		StorageConfigured: h.cfg != nil && h.cfg.StorageBucket != "",
+		SentryConfigured:  os.Getenv("SENTRY_DSN") != "",
+		AlertInterval:     "15m",
+		Environment:       "development",
+		MigrationVersion:  migrationVersion,
+	}
+	if h.cfg != nil {
+		if h.cfg.SMTPHost != "" {
+			resp.SMTPHost = maskHost(h.cfg.SMTPHost)
+		}
+		if h.cfg.StorageBucket != "" {
+			resp.StorageBucket = maskBucket(h.cfg.StorageBucket)
+		}
+		resp.AlertInterval = h.cfg.AlertInterval.String()
+		resp.Environment = h.cfg.Environment
+	}
+
+	slog.Debug("admin: system info loaded")
+	return c.JSON(http.StatusOK, resp)
+}
+
+func maskHost(host string) string {
+	if len(host) <= 4 {
+		return "****"
+	}
+	return host[:2] + "****" + host[len(host)-2:]
+}
+
+func maskBucket(bucket string) string {
+	if len(bucket) <= 4 {
+		return "****"
+	}
+	return bucket[:2] + "****"
 }
 
 // ChangeUserRole PATCH /api/v1/admin/users/:id/role — admin-only.

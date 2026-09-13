@@ -127,7 +127,9 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		admin.POST("/users/:id/deactivate", adminH.DeactivateUser)
 		admin.POST("/users/:id/reactivate", adminH.ReactivateUser)
 		// Stage-11C: agent directory (admin-only, lives under /agents not /admin/agents).
+		adminH.SetConfig(cfg)
 		v1.GET("/agents", adminH.ListAgents, auth.RequireRole("admin"))
+		admin.GET("/system", adminH.GetSystemInfo)
 
 		// Stage-02: property aggregate (Stage-06: storage injected for media).
 		ph := property.NewHandlerWithStorage(q, cfg, newStorageFromConfig(cfg))

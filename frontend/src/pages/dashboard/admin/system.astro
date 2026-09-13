@@ -1,0 +1,132 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="System Config — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-4xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-semibold tracking-tight">System Config</h1>
+          <p class="mt-1 text-sm text-neutral-500">Read-only view of platform configuration and diagnostics.</p>
+        </div>
+        <a href="/dashboard/admin" class="text-sm text-neutral-500 hover:text-neutral-700">← Back to Admin</a>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an admin to view this page.
+      </div>
+
+      <div id="dash" class="hidden mt-6 space-y-4">
+        <div id="cards"></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    import { getMe } from '../../lib/api';
+
+    interface SystemInfo {
+      smtp_configured: boolean;
+      smtp_host: string;
+      storage_configured: boolean;
+      storage_bucket: string;
+      sentry_configured: boolean;
+      alert_interval: string;
+      notify_interval: string;
+      environment: string;
+      migration_version: string;
+    }
+
+    function badge(ok: boolean) {
+      return ok
+        ? '<span class="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Configured</span>'
+        : '<span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-500">Not configured</span>';
+    }
+
+    function renderCards(s: SystemInfo) {
+      const cards = [
+        {
+          title: 'SMTP (Email)',
+          badge: badge(s.smtp_configured),
+          rows: [
+            ['Host', s.smtp_configured ? s.smtp_host : '—'],
+            ['Status', s.smtp_configured ? 'Notification processor active' : 'Disabled (no SMTP_HOST)'],
+          ],
+        },
+        {
+          title: 'Object Storage',
+          badge: badge(s.storage_configured),
+          rows: [
+            ['Bucket', s.storage_configured ? s.storage_bucket : '—'],
+            ['Status', s.storage_configured ? 'Media uploads enabled' : 'Disabled (no STORAGE_BUCKET)'],
+          ],
+        },
+        {
+          title: 'Sentry (Error Tracking)',
+          badge: badge(s.sentry_configured),
+          rows: [
+            ['Status', s.sentry_configured ? 'DSN configured — errors reported to Sentry' : 'No SENTRY_DSN set'],
+          ],
+        },
+        {
+          title: 'Processors',
+          badge: null,
+          rows: [
+            ['Alert interval', s.alert_interval],
+            ['Notification interval', s.notify_interval],
+          ],
+        },
+        {
+          title: 'Environment',
+          badge: null,
+          rows: [
+            ['ENVIRONMENT', s.environment],
+            ['Migration version', s.migration_version],
+          ],
+        },
+      ];
+
+      const el = document.getElementById('cards')!;
+      el.innerHTML = cards.map((c) => `
+        <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">${c.title}</h2>
+            ${c.badge || ''}
+          </div>
+          <dl class="mt-3 space-y-1 text-sm">
+            ${c.rows.map(([k, v]) => `
+              <div class="flex justify-between">
+                <dt class="text-neutral-500">${k}</dt>
+                <dd class="font-medium">${esc(v)}</dd>
+              </div>
+            `).join('')}
+          </dl>
+        </div>
+      `).join('');
+    }
+
+    function esc(s: string) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+    async function load() {
+      const me = await getMe();
+      if (!me || me.role !== 'admin') {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      try {
+        const API = (import.meta as any).env?.PUBLIC_API_URL || 'http://localhost:8080';
+        const res = await fetch(`${API}/api/v1/admin/system`, { credentials: 'include' });
+        if (!res.ok) throw new Error('Failed to load system info.');
+        const info: SystemInfo = await res.json();
+        document.getElementById('dash')!.classList.remove('hidden');
+        renderCards(info);
+      } catch (err: any) {
+        document.getElementById('auth-note')!.textContent = err.message || 'Failed to load system info.';
+        document.getElementById('auth-note')!.classList.remove('hidden');
+      }
+    }
+
+    load();
+  </script>
+</Layout>
