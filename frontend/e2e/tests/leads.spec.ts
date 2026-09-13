@@ -6,7 +6,6 @@ import { loginAs, loginAsAgent, loginAsAdmin, logout, API_BASE } from '../helper
 const stamp = Date.now() % 100000;
 
 test('lead list, detail, status change, and 404 mapping', async ({ page, request }) => {
-  test.setTimeout(90000);
   await loginAsAgent(page, request, `leads-${stamp}`);
 
   const created = await request.post(`${API_BASE}/api/v1/properties`, {
@@ -57,7 +56,6 @@ test('lead list, detail, status change, and 404 mapping', async ({ page, request
 });
 
 test('cross-agent lead detail shows not-found (403 mapped)', async ({ page, request }) => {
-  test.setTimeout(90000);
   // Provision B first (ends logged in as B), then A (ends as A).
   const b = await loginAsAgent(page, request, `x-b-${stamp}`);
   await loginAsAgent(page, request, `x-a-${stamp}`);
@@ -105,7 +103,6 @@ test('cross-agent lead detail shows not-found (403 mapped)', async ({ page, requ
 });
 
 test('admin bulk reassign moves leads', async ({ page }) => {
-  test.setTimeout(90000);
   await loginAsAdmin(page);
   // Admin sees the agent column; reassign UI exists. Full bulk flow needs
   // 2+ leads — the leads from earlier specs qualify if present; otherwise

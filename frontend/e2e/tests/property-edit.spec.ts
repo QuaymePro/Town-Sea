@@ -22,7 +22,6 @@ const basePayload = {
 };
 
 test('edit title persists, status modal works, photo upload appears', async ({ page, request }) => {
-  test.setTimeout(90000);
   await loginAsAgent(page, request, `edit-${Date.now() % 100000}`);
 
   const created = await request.post(`${API_BASE}/api/v1/properties`, {

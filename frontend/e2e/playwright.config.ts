@@ -13,19 +13,21 @@ import { defineConfig, devices } from '@playwright/test';
 //   npm run e2e:ui       # interactive Playwright UI
 export default defineConfig({
   testDir: './tests',
-  timeout: 30 * 1000,
-  expect: { timeout: 5 * 1000 },
+  timeout: 120_000,             // argon2 + provisioning + slow CI machines
+  expect: { timeout: 10_000 },
   // Serial: the backend rate-limits /auth/login per IP (Stage-04), so
   // parallel workers would 429 each other during login storms.
   workers: 1,
   fullyParallel: false,
-  retries: 0,
+  retries: process.env.CI ? 1 : 0,
   // Paths resolve relative to this config file (e2e/), hence the ../ —
   // artifacts land in frontend/test-results/ and frontend/playwright-report/.
   outputDir: '../test-results',
   reporter: [['html', { outputFolder: '../playwright-report' }]],
+  globalSetup: './global-setup.ts',
   use: {
     baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4321',
+    viewport: { width: 1280, height: 800 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

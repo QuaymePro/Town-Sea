@@ -33,7 +33,14 @@ export async function loginAs(page: Page, email: string, password: string): Prom
       await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 10000 });
       return;
     } catch {
-      lastErr = (await page.locator('#error').textContent()) || 'still on /login';
+      if (page.isClosed()) {
+        lastErr = 'page closed during login';
+        break;
+      }
+      const err = page.locator('#error');
+      lastErr = (await err.count()) > 0
+        ? (await err.textContent()) || 'still on /login'
+        : 'still on /login';
       if (!/rate limit/i.test(lastErr)) break;
       await page.waitForTimeout(20000);
     }

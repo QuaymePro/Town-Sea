@@ -6,13 +6,15 @@ import { loginAsAgent, API_BASE } from '../helpers/auth';
 // (only the admin account must exist for agent provisioning).
 const CITY = `E2E City ${Date.now() % 100000}`;
 
+// Playwright 1.63 removed the `beforeEach(inner, { timeout })` overload:
+// hook timeouts are now set with test.setTimeout() inside the hook (the
+// timeout is shared with the test timeout, which covers provisioning).
 test.beforeEach(async ({ page, request }) => {
   const { email } = await loginAsAgent(page, request, `search-${Date.now() % 100000}`);
   void email;
-}, { timeout: 90000 });
+});
 
 test('search loads, filters update results + URL, detail opens', async ({ page, request }) => {
-  test.setTimeout(90000);
   // Create + publish a uniquely-findable listing via API (setup only).
   const created = await request.post(`${API_BASE}/api/v1/properties`, {
     data: {
@@ -52,7 +54,7 @@ test('search loads, filters update results + URL, detail opens', async ({ page, 
   // Filter by the unique city: URL changes, our listing shows.
   // (URLSearchParams encodes spaces as +, not %20.)
   await page.locator('#f-city').fill(CITY);
-  await page.locator('#filters button[type="submit"]').click();
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
   const cityPattern = new RegExp(`city=${encodeURIComponent(CITY).replace(/%20/g, '(\\+|%20)')}`);
   await expect(page).toHaveURL(cityPattern);
   await expect(page.locator('#list')).toContainText(`E2E Search Villa ${CITY}`);
