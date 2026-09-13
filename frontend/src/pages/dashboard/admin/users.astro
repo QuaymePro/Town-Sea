@@ -1,5 +1,5 @@
 ---
-import Layout from '../../layouts/Layout.astro';
+import Layout from '../../../layouts/Layout.astro';
 ---
 
 <Layout title="User Management — Town&Sea">
@@ -114,7 +114,7 @@ import Layout from '../../layouts/Layout.astro';
   </div>
 
   <script>
-    import { getMe, listAdminUsers, adminCreateUser, adminChangeRole, adminDeactivateUser, adminReactivateUser, type AdminUser } from '../../lib/api';
+    import { getMe, listAdminUsers, adminCreateUser, adminChangeRole, adminDeactivateUser, adminReactivateUser, type AdminUser } from '../../../lib/api';
 
     let all: AdminUser[] = [];
     let meId = '';

@@ -1,5 +1,5 @@
 ---
-import Layout from '../../layouts/Layout.astro';
+import Layout from '../../../layouts/Layout.astro';
 ---
 
 <Layout title="System Config — Town&Sea">
@@ -24,7 +24,7 @@ import Layout from '../../layouts/Layout.astro';
   </main>
 
   <script>
-    import { getMe } from '../../lib/api';
+    import { getMe } from '../../../lib/api';
 
     interface SystemInfo {
       smtp_configured: boolean;

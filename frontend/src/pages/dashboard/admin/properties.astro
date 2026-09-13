@@ -1,5 +1,5 @@
 ---
-import Layout from '../../layouts/Layout.astro';
+import Layout from '../../../layouts/Layout.astro';
 ---
 
 <Layout title="Property Oversight — Town&Sea">
@@ -56,8 +56,8 @@ import Layout from '../../layouts/Layout.astro';
   </main>
 
   <script>
-    import { getMe, searchProperties, listAdminAgents, updateProperty, type Property, type PropertyInput, type AdminAgent } from '../../lib/api';
-    import { money } from '../../lib/format';
+    import { getMe, searchProperties, listAdminAgents, updateProperty, type Property, type PropertyInput, type AdminAgent } from '../../../lib/api';
+    import { money } from '../../../lib/format';
 
     let all: Property[] = [];
     let agents: AdminAgent[] = [];

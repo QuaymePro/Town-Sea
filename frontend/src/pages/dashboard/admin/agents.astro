@@ -1,5 +1,5 @@
 ---
-import Layout from '../../layouts/Layout.astro';
+import Layout from '../../../layouts/Layout.astro';
 ---
 
 <Layout title="Agent Directory — Town&Sea">
@@ -55,7 +55,7 @@ import Layout from '../../layouts/Layout.astro';
   </div>
 
   <script>
-    import { getMe, listAdminAgents, adminChangeRole, adminDeactivateUser, adminReactivateUser, type AdminAgent } from '../../lib/api';
+    import { getMe, listAdminAgents, adminChangeRole, adminDeactivateUser, adminReactivateUser, type AdminAgent } from '../../../lib/api';
 
     let all: AdminAgent[] = [];
     let roleTarget: AdminAgent | null = null;
