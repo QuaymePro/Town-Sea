@@ -93,3 +93,12 @@ start of every session, alongside the stage contract and progress log.
     by `frontend/e2e/tests/` (search, property-edit, leads), and the
     standing rule in `AGENT_WORKFLOW.md` requires E2E for every
     future frontend stage.
+
+15. **TypeScript infers tuple element types loosely in Astro `<script>`
+    tags — use `|| ''` fallback.** When destructuring `([k, v])` from
+    an inline array literal like `[['Host', value]]`, TypeScript may
+    infer `v` as `string | undefined` rather than `string`. This
+    surfaces as `ts(2345): Argument of type 'string | undefined' is
+    not assignable to parameter of type 'string'` in `astro check`.
+    Fix: use `v || ''` or annotate the array with `as [string,
+    string][]`. (`system.astro`, Stage-11C hotfix.)
