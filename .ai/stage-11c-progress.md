@@ -7,7 +7,8 @@
 | B       | complete  | ✓        | f87f116 | User management |
 | C       | complete  | ✓        | cd5e5ca | Agent directory |
 | D       | complete  | ✓        | a580162 | Property oversight |
-| E       | in-progress | —      |        | System config view |
+| E       | complete  | ✓        | f61f541 | System config view |
+| G       | in-progress | —      |        | Playwright E2E |
 | C       | pending   | —        | —      | Agent directory |
 | D       | pending   | —        | —      | Property oversight |
 | E       | pending   | —        | —      | System config view |
