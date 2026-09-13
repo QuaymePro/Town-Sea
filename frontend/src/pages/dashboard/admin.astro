@@ -1,0 +1,84 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Admin Dashboard — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-6xl">
+      <h1 class="text-3xl font-semibold tracking-tight">Admin Dashboard</h1>
+      <p class="mt-1 text-sm text-neutral-500">Platform overview and management.</p>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an admin to view this page.
+      </div>
+
+      <div id="dash" class="hidden">
+        <!-- KPI strip -->
+        <div id="kpis" class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+
+        <!-- Quick links -->
+        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <a href="/dashboard/admin/users" class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400 transition">
+            <h2 class="text-lg font-semibold">Users</h2>
+            <p class="mt-1 text-sm text-neutral-500">Manage user accounts, roles, and deactivation.</p>
+          </a>
+          <a href="/dashboard/admin/agents" class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400 transition">
+            <h2 class="text-lg font-semibold">Agents</h2>
+            <p class="mt-1 text-sm text-neutral-500">Agent directory with property counts and status.</p>
+          </a>
+          <a href="/dashboard/admin/properties" class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400 transition">
+            <h2 class="text-lg font-semibold">Properties</h2>
+            <p class="mt-1 text-sm text-neutral-500">All listings across all agents.</p>
+          </a>
+          <a href="/dashboard/leads" class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400 transition">
+            <h2 class="text-lg font-semibold">Leads</h2>
+            <p class="mt-1 text-sm text-neutral-500">All inquiries and lead management.</p>
+          </a>
+          <a href="/dashboard/admin/system" class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200 hover:ring-neutral-400 transition">
+            <h2 class="text-lg font-semibold">System</h2>
+            <p class="mt-1 text-sm text-neutral-500">Configuration status, processors, and diagnostics.</p>
+          </a>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    import { getMe, getAdminStats, type AdminStats } from '../../lib/api';
+
+    async function load() {
+      const me = await getMe();
+      if (!me || me.role !== 'admin') {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      try {
+        const stats: AdminStats = await getAdminStats();
+        document.getElementById('dash')!.classList.remove('hidden');
+        renderKPIs(stats);
+      } catch (err: any) {
+        document.getElementById('auth-note')!.textContent = err.message || 'Failed to load stats.';
+        document.getElementById('auth-note')!.classList.remove('hidden');
+      }
+    }
+
+    function renderKPIs(s: AdminStats) {
+      const kpis = [
+        { label: 'Users', value: s.admin_count + s.agent_count + s.client_count, sub: `${s.admin_count} admin · ${s.agent_count} agent · ${s.client_count} client`, color: 'bg-blue-50 text-blue-700' },
+        { label: 'Properties', value: s.total_properties, sub: `${s.published_properties} published · ${s.draft_properties} draft · ${s.archived_properties} archived`, color: 'bg-green-50 text-green-700' },
+        { label: 'Leads', value: s.total_leads, sub: `${s.new_leads} new · ${s.contacted_leads} contacted · ${s.qualified_leads} qualified`, color: 'bg-amber-50 text-amber-700' },
+        { label: 'Last 24h', value: s.leads_24h + s.properties_24h + s.users_24h, sub: `${s.leads_24h} leads · ${s.properties_24h} properties · ${s.users_24h} users`, color: 'bg-purple-50 text-purple-700' },
+      ];
+      const el = document.getElementById('kpis')!;
+      el.innerHTML = kpis.map((k) => `
+        <div class="rounded-2xl ${k.color} p-5">
+          <p class="text-sm font-medium opacity-75">${k.label}</p>
+          <p class="mt-1 text-3xl font-bold">${k.value}</p>
+          <p class="mt-1 text-xs opacity-60">${k.sub}</p>
+        </div>
+      `).join('');
+    }
+
+    load();
+  </script>
+</Layout>

@@ -2,7 +2,7 @@
 
 | Section | Status    | Verified | Commit | Notes |
 |---------|-----------|----------|--------|-------|
-| F       | in-progress | —      |        | Backend: migration + endpoints + session check + tests |
+| F       | complete  | ✓        | b505db3 | Backend: migration + endpoints + session check + tests |
 | A       | pending   | —        | —      | Admin hub + KPIs |
 | B       | pending   | —        | —      | User management |
 | C       | pending   | —        | —      | Agent directory |

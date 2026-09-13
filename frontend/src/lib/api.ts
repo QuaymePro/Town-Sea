@@ -406,3 +406,110 @@ export async function deleteMedia(propertyId: string, mediaId: string): Promise<
   });
   await jsonOrThrow(res);
 }
+
+// --- Stage-11C: admin API (admin-only, session-authenticated) ---
+
+export interface AdminStats {
+  admin_count: number;
+  agent_count: number;
+  client_count: number;
+  deactivated_count: number;
+  total_properties: number;
+  published_properties: number;
+  draft_properties: number;
+  archived_properties: number;
+  total_leads: number;
+  new_leads: number;
+  contacted_leads: number;
+  qualified_leads: number;
+  closed_leads: number;
+  leads_24h: number;
+  properties_24h: number;
+  users_24h: number;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  deactivated: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminAgent {
+  id: string;
+  email: string;
+  name: string;
+  deactivated: boolean;
+  active_count: number;
+  published_count: number;
+  joined_at: string;
+}
+
+/** Admin stats (KPI hub). 403 when not admin. */
+export async function getAdminStats(): Promise<AdminStats> {
+  const res = await fetch(`${apiBase}/api/v1/admin/stats`, { credentials: 'include' });
+  if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
+  if (res.status === 403) throw coded(403, 'Admin access required.');
+  return jsonOrThrow(res);
+}
+
+/** List all users (admin). Client-side search/filter in the page. */
+export async function listAdminUsers(limit = 200): Promise<AdminUser[]> {
+  const res = await fetch(`${apiBase}/api/v1/admin/users?limit=${limit}`, { credentials: 'include' });
+  if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
+  if (res.status === 403) throw coded(403, 'Admin access required.');
+  const body = await jsonOrThrow(res);
+  return body.users || [];
+}
+
+/** List agents with property counts (admin). */
+export async function listAdminAgents(limit = 200): Promise<AdminAgent[]> {
+  const res = await fetch(`${apiBase}/api/v1/agents?limit=${limit}`, { credentials: 'include' });
+  if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
+  if (res.status === 403) throw coded(403, 'Admin access required.');
+  const body = await jsonOrThrow(res);
+  return body.agents || [];
+}
+
+/** Create a user (admin). */
+export async function adminCreateUser(data: { email: string; password: string; name: string; role: string }): Promise<AdminUser> {
+  const res = await fetch(`${apiBase}/api/v1/admin/users`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify(data),
+  });
+  return jsonOrThrow(res);
+}
+
+/** Change a user's role (admin). */
+export async function adminChangeRole(userId: string, role: string): Promise<AdminUser> {
+  const res = await fetch(`${apiBase}/api/v1/admin/users/${userId}/role`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify({ role }),
+  });
+  return jsonOrThrow(res);
+}
+
+/** Deactivate a user (admin). */
+export async function adminDeactivateUser(userId: string): Promise<AdminUser> {
+  const res = await fetch(`${apiBase}/api/v1/admin/users/${userId}/deactivate`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return jsonOrThrow(res);
+}
+
+/** Reactivate a user (admin). */
+export async function adminReactivateUser(userId: string): Promise<AdminUser> {
+  const res = await fetch(`${apiBase}/api/v1/admin/users/${userId}/reactivate`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return jsonOrThrow(res);
+}
