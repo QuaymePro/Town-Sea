@@ -1,0 +1,191 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Agent Directory — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-semibold tracking-tight">Agent Directory</h1>
+          <p class="mt-1 text-sm text-neutral-500">All agents with property counts and status.</p>
+        </div>
+        <a href="/dashboard/admin" class="text-sm text-neutral-500 hover:text-neutral-700">← Back to Admin</a>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an admin to view this page.
+      </div>
+
+      <div id="dash" class="hidden">
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <input id="d-q" class="min-w-48 flex-1 rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="Search by name or email…" />
+          <select id="d-status" class="rounded-lg border border-neutral-300 px-3 py-2.5 text-sm">
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="deactivated">Deactivated</option>
+          </select>
+        </div>
+
+        <p id="count" class="mt-3 text-sm text-neutral-500"></p>
+        <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+        <div id="grid" class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"></div>
+        <p id="empty" class="hidden mt-6 text-sm text-neutral-500">No agents found.</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Role change modal (reused pattern from users page) -->
+  <div id="role-bg" class="hidden fixed inset-0 z-[1300] bg-black/40"></div>
+  <div id="role-modal" class="hidden fixed inset-0 z-[1400] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Change role">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+      <h2 class="text-lg font-semibold">Change role</h2>
+      <p id="role-user" class="mt-1 text-sm text-neutral-500"></p>
+      <div class="mt-3 space-y-2 text-sm">
+        <label class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2"><input type="radio" name="role" value="client" class="h-4 w-4" /> Client</label>
+        <label class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2"><input type="radio" name="role" value="agent" class="h-4 w-4" /> Agent</label>
+        <label class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2"><input type="radio" name="role" value="admin" class="h-4 w-4" /> Admin</label>
+      </div>
+      <p id="role-error" class="hidden mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+      <div class="mt-4 flex justify-end gap-2">
+        <button id="role-cancel" type="button" class="rounded-lg border border-neutral-300 px-4 py-2.5 text-sm hover:bg-neutral-50">Cancel</button>
+        <button id="role-confirm" type="button" class="rounded-lg bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-800">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    import { getMe, listAdminAgents, adminChangeRole, adminDeactivateUser, adminReactivateUser, type AdminAgent } from '../../lib/api';
+
+    let all: AdminAgent[] = [];
+    let roleTarget: AdminAgent | null = null;
+
+    function render() {
+      const q = (document.getElementById('d-q') as HTMLInputElement).value.trim().toLowerCase();
+      const statusFilter = (document.getElementById('d-status') as HTMLSelectElement).value;
+      const rows = all.filter((a) => {
+        if (q && !(a.name + ' ' + a.email).toLowerCase().includes(q)) return false;
+        if (statusFilter === 'active' && a.deactivated) return false;
+        if (statusFilter === 'deactivated' && !a.deactivated) return false;
+        return true;
+      });
+      document.getElementById('count')!.textContent = `${rows.length} of ${all.length} agents`;
+      document.getElementById('empty')!.classList.toggle('hidden', rows.length > 0);
+      const grid = document.getElementById('grid')!;
+      grid.innerHTML = rows.map((a) => `
+        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200 ${a.deactivated ? 'opacity-50' : ''}">
+          <div class="flex items-center gap-3">
+            <div class="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-200 text-sm font-medium text-neutral-600">${esc(a.name.charAt(0).toUpperCase())}</div>
+            <div>
+              <p class="font-semibold">${esc(a.name)}</p>
+              <p class="text-xs text-neutral-500">${esc(a.email)}</p>
+            </div>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2 text-sm">
+            <div class="rounded-lg bg-neutral-50 p-2 text-center">
+              <p class="text-lg font-bold">${a.active_count}</p>
+              <p class="text-xs text-neutral-500">Active</p>
+            </div>
+            <div class="rounded-lg bg-green-50 p-2 text-center">
+              <p class="text-lg font-bold text-green-700">${a.published_count}</p>
+              <p class="text-xs text-neutral-500">Published</p>
+            </div>
+          </div>
+          <p class="mt-2 text-xs text-neutral-400">Joined ${a.joined_at}${a.deactivated ? ' · <span class="text-red-600">deactivated</span>' : ''}</p>
+          <div class="mt-3 flex flex-wrap gap-1 text-xs">
+            <a href="/dashboard/admin/properties?agent=${a.id}" class="rounded border border-neutral-300 px-2 py-1 hover:bg-neutral-50">View properties</a>
+            <a href="mailto:${esc(a.email)}" class="rounded border border-neutral-300 px-2 py-1 hover:bg-neutral-50">Email</a>
+            <button data-role-for="${a.id}" class="rounded border border-neutral-300 px-2 py-1 hover:bg-neutral-50">Role</button>
+            ${!a.deactivated ? `<button data-deact-for="${a.id}" class="rounded border border-red-200 px-2 py-1 text-red-600 hover:bg-red-50">Deactivate</button>` : `<button data-react-for="${a.id}" class="rounded border border-green-200 px-2 py-1 text-green-600 hover:bg-green-50">Reactivate</button>`}
+          </div>
+        </div>
+      `).join('');
+      grid.querySelectorAll('[data-role-for]').forEach((b) =>
+        b.addEventListener('click', () => openRoleModal((b as HTMLElement).dataset.roleFor!))
+      );
+      grid.querySelectorAll('[data-deact-for]').forEach((b) =>
+        b.addEventListener('click', () => deactivate((b as HTMLElement).dataset.deactFor!))
+      );
+      grid.querySelectorAll('[data-react-for]').forEach((b) =>
+        b.addEventListener('click', () => reactivate((b as HTMLElement).dataset.reactFor!))
+      );
+    }
+
+    function esc(s: string) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+    async function load() {
+      const me = await getMe();
+      if (!me || me.role !== 'admin') {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      try {
+        all = await listAdminAgents();
+        document.getElementById('dash')!.classList.remove('hidden');
+        render();
+      } catch (err: any) {
+        document.getElementById('error')!.textContent = err.message || 'Failed to load agents.';
+        document.getElementById('error')!.classList.remove('hidden');
+      }
+    }
+
+    // Role modal
+    function openRoleModal(id: string) {
+      roleTarget = all.find((a) => a.id === id) || null;
+      if (!roleTarget) return;
+      document.getElementById('role-user')!.textContent = `${roleTarget.name} (${roleTarget.email})`;
+      document.querySelectorAll('input[name="role"]').forEach((r) => {
+        (r as HTMLInputElement).checked = false;
+      });
+      document.getElementById('role-error')!.classList.add('hidden');
+      document.getElementById('role-bg')!.classList.remove('hidden');
+      document.getElementById('role-modal')!.classList.remove('hidden');
+    }
+    document.getElementById('role-cancel')!.addEventListener('click', closeRoleModal);
+    document.getElementById('role-bg')!.addEventListener('click', closeRoleModal);
+    function closeRoleModal() {
+      roleTarget = null;
+      document.getElementById('role-bg')!.classList.add('hidden');
+      document.getElementById('role-modal')!.classList.add('hidden');
+    }
+    document.getElementById('role-confirm')!.addEventListener('click', async () => {
+      if (!roleTarget) return;
+      const next = (document.querySelector('input[name="role"]:checked') as HTMLInputElement)?.value;
+      if (!next) { document.getElementById('role-error')!.textContent = 'Select a role.'; document.getElementById('role-error')!.classList.remove('hidden'); return; }
+      const btn = document.getElementById('role-confirm') as HTMLButtonElement;
+      btn.disabled = true;
+      try {
+        await adminChangeRole(roleTarget.id, next);
+        closeRoleModal();
+        all = await listAdminAgents();
+        render();
+      } catch (err: any) {
+        const el = document.getElementById('role-error')!;
+        el.textContent = err.message || 'Failed to change role.';
+        el.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function deactivate(id: string) {
+      if (!confirm('Deactivate this agent? They will be unable to log in.')) return;
+      try {
+        await adminDeactivateUser(id);
+        all = all.map((a) => a.id === id ? { ...a, deactivated: true } : a);
+        render();
+      } catch (err: any) { alert(err.message || 'Failed.'); }
+    }
+    async function reactivate(id: string) {
+      try {
+        await adminReactivateUser(id);
+        all = all.map((a) => a.id === id ? { ...a, deactivated: false } : a);
+        render();
+      } catch (err: any) { alert(err.message || 'Failed.'); }
+    }
+
+    document.getElementById('d-q')!.addEventListener('input', render);
+    document.getElementById('d-status')!.addEventListener('change', render);
+    load();
+  </script>
+</Layout>
