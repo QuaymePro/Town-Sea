@@ -1,0 +1,186 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Property Oversight — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-6 md:py-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-3xl font-semibold tracking-tight">Property Oversight</h1>
+          <p class="mt-1 text-sm text-neutral-500">All listings across all agents.</p>
+        </div>
+        <a href="/dashboard/admin" class="text-sm text-neutral-500 hover:text-neutral-700">← Back to Admin</a>
+      </div>
+
+      <div id="auth-note" class="hidden mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        Please <a href="/login" class="font-medium underline">sign in</a> as an admin to view this page.
+      </div>
+
+      <div id="dash" class="hidden">
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <input id="d-q" class="min-w-48 flex-1 rounded-lg border border-neutral-300 px-3 py-2.5 text-sm" placeholder="Search by title or city…" />
+          <select id="d-status" class="rounded-lg border border-neutral-300 px-3 py-2.5 text-sm">
+            <option value="">All statuses</option>
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+            <option value="archived">Archived</option>
+          </select>
+          <select id="d-agent" class="rounded-lg border border-neutral-300 px-3 py-2.5 text-sm">
+            <option value="">All agents</option>
+          </select>
+        </div>
+
+        <p id="count" class="mt-3 text-sm text-neutral-500"></p>
+        <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+
+        <div class="mt-4 overflow-x-auto rounded-2xl bg-white shadow-sm ring-1 ring-neutral-200">
+          <table class="w-full text-left text-sm">
+            <thead class="border-b border-neutral-200 bg-neutral-50 text-xs font-medium uppercase text-neutral-500">
+              <tr>
+                <th class="px-4 py-3">Title</th>
+                <th class="px-4 py-3">Agent</th>
+                <th class="px-4 py-3">Status</th>
+                <th class="px-4 py-3">Price</th>
+                <th class="px-4 py-3">City</th>
+                <th class="px-4 py-3">Created</th>
+                <th class="px-4 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="list" class="divide-y divide-neutral-100"></tbody>
+          </table>
+        </div>
+        <p id="empty" class="hidden mt-6 text-sm text-neutral-500">No properties match.</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    import { getMe, searchProperties, listAdminAgents, updateProperty, type Property, type PropertyInput, type AdminAgent } from '../../lib/api';
+    import { money } from '../../lib/format';
+
+    let all: Property[] = [];
+    let agents: AdminAgent[] = [];
+    let agentMap: Record<string, string> = {};
+
+    const statusColor: Record<string, string> = {
+      published: 'bg-green-100 text-green-800',
+      draft: 'bg-amber-100 text-amber-800',
+      archived: 'bg-neutral-200 text-neutral-600',
+    };
+
+    function render() {
+      const q = (document.getElementById('d-q') as HTMLInputElement).value.trim().toLowerCase();
+      const statusFilter = (document.getElementById('d-status') as HTMLSelectElement).value;
+      const agentFilter = (document.getElementById('d-agent') as HTMLSelectElement).value;
+      const rows = all.filter((p) => {
+        if (q && !(p.title + ' ' + p.city).toLowerCase().includes(q)) return false;
+        if (statusFilter && p.status !== statusFilter) return false;
+        if (agentFilter && p.agent_id !== agentFilter) return false;
+        return true;
+      });
+      document.getElementById('count')!.textContent = `${rows.length} of ${all.length} properties`;
+      document.getElementById('empty')!.classList.toggle('hidden', rows.length > 0);
+      const tbody = document.getElementById('list')!;
+      tbody.innerHTML = rows.map((p) => {
+        const dp = p.display_price;
+        const agentName = agentMap[p.agent_id] || p.agent_id.slice(0, 8);
+        return `<tr>
+          <td class="px-4 py-3 font-medium">${esc(p.title)}</td>
+          <td class="px-4 py-3 text-xs">${esc(agentName)}</td>
+          <td class="px-4 py-3"><span class="rounded-full px-2 py-0.5 text-xs font-medium ${statusColor[p.status] || ''}">${esc(p.status)}</span></td>
+          <td class="px-4 py-3 text-xs">${money(dp.amount, dp.currency)}</td>
+          <td class="px-4 py-3 text-xs">${esc(p.city)}</td>
+          <td class="px-4 py-3 text-xs text-neutral-500">${new Date(p.created_at).toLocaleDateString()}</td>
+          <td class="px-4 py-3 text-xs">
+            <div class="flex flex-wrap gap-1">
+              <a href="/properties/detail?id=${p.id}" class="rounded border border-neutral-300 px-2 py-1 hover:bg-neutral-50">View</a>
+              <a href="/dashboard/properties/edit?id=${p.id}" class="rounded border border-neutral-300 px-2 py-1 hover:bg-neutral-50">Edit</a>
+              ${p.status !== 'archived' ? `<button data-archive="${p.id}" class="rounded border border-amber-200 px-2 py-1 text-amber-700 hover:bg-amber-50">Archive</button>` : ''}
+            </div>
+          </td>
+        </tr>`;
+      }).join('');
+      tbody.querySelectorAll('[data-archive]').forEach((b) =>
+        b.addEventListener('click', () => archive((b as HTMLElement).dataset.archive!))
+      );
+    }
+
+    function esc(s: string) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+    async function load() {
+      const me = await getMe();
+      if (!me || me.role !== 'admin') {
+        document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      try {
+        const [props, ags] = await Promise.all([
+          searchProperties(new URLSearchParams({ limit: '500' })),
+          listAdminAgents(),
+        ]);
+        all = props.properties;
+        agents = ags;
+        agentMap = {};
+        for (const a of agents) agentMap[a.id] = a.name;
+        // Populate agent filter
+        const sel = document.getElementById('d-agent') as HTMLSelectElement;
+        for (const a of agents) {
+          const opt = document.createElement('option');
+          opt.value = a.id;
+          opt.textContent = a.name;
+          sel.appendChild(opt);
+        }
+        // Check URL for agent filter
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('agent')) {
+          (document.getElementById('d-agent') as HTMLSelectElement).value = params.get('agent')!;
+        }
+        document.getElementById('dash')!.classList.remove('hidden');
+        render();
+      } catch (err: any) {
+        document.getElementById('error')!.textContent = err.message || 'Failed to load properties.';
+        document.getElementById('error')!.classList.remove('hidden');
+      }
+    }
+
+    async function archive(id: string) {
+      const p = all.find((r) => r.id === id);
+      if (!p) return;
+      if (!confirm(`Archive "${p.title}"?`)) return;
+      try {
+        const input: PropertyInput = {
+          title: p.title,
+          description: p.description ?? '',
+          listing_type: p.listing_type,
+          property_type: p.property_type,
+          status: 'archived',
+          price_amount: Number(p.price_amount),
+          price_currency: p.price_currency,
+          bedrooms: p.bedrooms,
+          bathrooms: p.bathrooms,
+          area_value: p.area_value != null ? Number(p.area_value) : null,
+          area_unit: p.area_unit,
+          address_line: p.address_line,
+          city: p.city,
+          region: p.region ?? '',
+          country: p.country,
+          postal_code: p.postal_code ?? '',
+          latitude: p.latitude,
+          longitude: p.longitude,
+          features: p.features ?? {},
+        };
+        const updated = await updateProperty(id, input);
+        all = all.map((r) => r.id === id ? updated : r);
+        render();
+      } catch (err: any) {
+        alert(err.message || 'Failed to archive.');
+      }
+    }
+
+    document.getElementById('d-q')!.addEventListener('input', render);
+    document.getElementById('d-status')!.addEventListener('change', render);
+    document.getElementById('d-agent')!.addEventListener('change', render);
+    load();
+  </script>
+</Layout>

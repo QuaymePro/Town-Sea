@@ -5,7 +5,8 @@
 | F       | complete  | ✓        | b505db3 | Backend: migration + endpoints + session check + tests |
 | A       | complete  | ✓        | b99ee6b | Admin hub + KPIs |
 | B       | complete  | ✓        | f87f116 | User management |
-| C       | in-progress | —      |        | Agent directory |
+| C       | complete  | ✓        | cd5e5ca | Agent directory |
+| D       | in-progress | —      |        | Property oversight |
 | C       | pending   | —        | —      | Agent directory |
 | D       | pending   | —        | —      | Property oversight |
 | E       | pending   | —        | —      | System config view |
