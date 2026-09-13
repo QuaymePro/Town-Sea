@@ -102,3 +102,13 @@ start of every session, alongside the stage contract and progress log.
     not assignable to parameter of type 'string'` in `astro check`.
     Fix: use `v || ''` or annotate the array with `as [string,
     string][]`. (`system.astro`, Stage-11C hotfix.)
+
+16. **Unused test parameters: remove them, don't underscore-prefix.**
+    ESLint is configured with `argsIgnorePattern: '^_'` (underscore
+    convention), but `astro check` uses TypeScript's own `ts(6133)`
+    diagnostic which has no ignore-pattern — it flags any unused
+    parameter regardless of naming. The project convention is to simply
+    remove unused destructured params from test fixtures rather than
+    prefixing with `_`. If a param was previously used and refactored
+    away (e.g. `request` replaced by `page.evaluate`), remove it in
+    the same change. (Stage-11C CI hotfix.)

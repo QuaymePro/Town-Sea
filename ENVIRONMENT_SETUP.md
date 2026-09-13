@@ -3,6 +3,14 @@
 Local development configuration. Created during the Stage-10 hotfix
 (the Resend note below was previously undocumented tribal knowledge).
 
+## Node.js version
+
+CI and local both use **Node 24** (`NODE_VERSION: "24"` in
+`.github/workflows/ci.yml`). The `frontend/package.json` engines
+field is `>=20.0.0` (accepts 24). There is no `.nvmrc` or
+`.node-version` file — if you use nvm, run `nvm use 24` to stay
+aligned with CI.
+
 ## Backend (`go run ./cmd/server`)
 
 The server auto-loads `.env` from the repo root via
