@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sqlc-dev/pqtype"
 )
 
 const createSession = `-- name: CreateSession :one
@@ -60,7 +61,10 @@ SELECT
     u.name,
     u.created_at AS user_created_at,
     u.updated_at AS user_updated_at,
-    u.deactivated_at
+    u.deactivated_at,
+    u.slug,
+    u.bio,
+    u.social_links
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1
@@ -68,18 +72,21 @@ LIMIT 1
 `
 
 type GetSessionByTokenHashRow struct {
-	TokenHash     string       `json:"token_hash"`
-	UserID        uuid.UUID    `json:"user_id"`
-	ExpiresAt     time.Time    `json:"expires_at"`
-	CreatedAt     time.Time    `json:"created_at"`
-	UserIDFk      uuid.UUID    `json:"user_id_fk"`
-	Email         string       `json:"email"`
-	PasswordHash  string       `json:"password_hash"`
-	Role          string       `json:"role"`
-	Name          string       `json:"name"`
-	UserCreatedAt time.Time    `json:"user_created_at"`
-	UserUpdatedAt time.Time    `json:"user_updated_at"`
-	DeactivatedAt sql.NullTime `json:"deactivated_at"`
+	TokenHash     string                `json:"token_hash"`
+	UserID        uuid.UUID             `json:"user_id"`
+	ExpiresAt     time.Time             `json:"expires_at"`
+	CreatedAt     time.Time             `json:"created_at"`
+	UserIDFk      uuid.UUID             `json:"user_id_fk"`
+	Email         string                `json:"email"`
+	PasswordHash  string                `json:"password_hash"`
+	Role          string                `json:"role"`
+	Name          string                `json:"name"`
+	UserCreatedAt time.Time             `json:"user_created_at"`
+	UserUpdatedAt time.Time             `json:"user_updated_at"`
+	DeactivatedAt sql.NullTime          `json:"deactivated_at"`
+	Slug          sql.NullString        `json:"slug"`
+	Bio           sql.NullString        `json:"bio"`
+	SocialLinks   pqtype.NullRawMessage `json:"social_links"`
 }
 
 func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash string) (GetSessionByTokenHashRow, error) {
@@ -98,6 +105,9 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash string) (
 		&i.UserCreatedAt,
 		&i.UserUpdatedAt,
 		&i.DeactivatedAt,
+		&i.Slug,
+		&i.Bio,
+		&i.SocialLinks,
 	)
 	return i, err
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/sqlc-dev/pqtype"
 )
 
 // Stage-02: placeholder rates for read-time display conversion. No live API.
@@ -138,4 +139,10 @@ type User struct {
 	CreatedAt     time.Time    `json:"created_at"`
 	UpdatedAt     time.Time    `json:"updated_at"`
 	DeactivatedAt sql.NullTime `json:"deactivated_at"`
+	// Stage-12A: URL-safe agent profile identifier. Never regenerated on name change.
+	Slug sql.NullString `json:"slug"`
+	// Stage-12A: free-text agent biography for public profile.
+	Bio sql.NullString `json:"bio"`
+	// Stage-12A: JSON object with optional keys: whatsapp, twitter, linkedin, facebook, instagram.
+	SocialLinks pqtype.NullRawMessage `json:"social_links"`
 }
