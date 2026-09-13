@@ -14,7 +14,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, role, name)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, email, password_hash, role, name, created_at, updated_at
+RETURNING id, email, password_hash, role, name, created_at, updated_at, deactivated_at
 `
 
 type CreateUserParams struct {
@@ -42,12 +42,13 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, role, name, created_at, updated_at
+SELECT id, email, password_hash, role, name, created_at, updated_at, deactivated_at
 FROM users
 WHERE lower(email) = lower($1)
 LIMIT 1
@@ -64,12 +65,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, role, name, created_at, updated_at
+SELECT id, email, password_hash, role, name, created_at, updated_at, deactivated_at
 FROM users
 WHERE id = $1
 LIMIT 1
@@ -86,6 +88,7 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Name,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }

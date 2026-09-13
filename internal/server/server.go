@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v4/middleware"
 	_ "github.com/lib/pq"
 
+	"github.com/townandsea/townandsea/internal/admin"
 	"github.com/townandsea/townandsea/internal/auth"
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
@@ -116,9 +117,17 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		v1.GET("/auth/me", ah.Me)
 
 		// Admin-only endpoints
+		adminH := admin.NewHandler(q)
 		admin := v1.Group("/admin")
 		admin.Use(auth.RequireRole("admin"))
 		admin.POST("/users", ah.AdminCreateUser)
+		admin.GET("/users", adminH.ListUsers)
+		admin.GET("/stats", adminH.GetStats)
+		admin.PATCH("/users/:id/role", adminH.ChangeUserRole)
+		admin.POST("/users/:id/deactivate", adminH.DeactivateUser)
+		admin.POST("/users/:id/reactivate", adminH.ReactivateUser)
+		// Stage-11C: agent directory (admin-only, lives under /agents not /admin/agents).
+		v1.GET("/agents", adminH.ListAgents, auth.RequireRole("admin"))
 
 		// Stage-02: property aggregate (Stage-06: storage injected for media).
 		ph := property.NewHandlerWithStorage(q, cfg, newStorageFromConfig(cfg))

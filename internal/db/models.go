@@ -132,9 +132,10 @@ type User struct {
 	ID    uuid.UUID `json:"id"`
 	Email string    `json:"email"`
 	// argon2id hash string, never exposed via API.
-	PasswordHash string    `json:"password_hash"`
-	Role         string    `json:"role"`
-	Name         string    `json:"name"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	PasswordHash  string       `json:"password_hash"`
+	Role          string       `json:"role"`
+	Name          string       `json:"name"`
+	CreatedAt     time.Time    `json:"created_at"`
+	UpdatedAt     time.Time    `json:"updated_at"`
+	DeactivatedAt sql.NullTime `json:"deactivated_at"`
 }

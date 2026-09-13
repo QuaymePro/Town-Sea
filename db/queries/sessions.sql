@@ -15,7 +15,8 @@ SELECT
     u.role,
     u.name,
     u.created_at AS user_created_at,
-    u.updated_at AS user_updated_at
+    u.updated_at AS user_updated_at,
+    u.deactivated_at
 FROM sessions s
 JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1

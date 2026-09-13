@@ -48,6 +48,12 @@ func SessionMiddleware(q *db.Queries, cfg *config.Config) echo.MiddlewareFunc {
 				ClearSessionCookie(c, CookieSecureForEnv(cfg.Environment))
 				return next(c)
 			}
+			// Stage-11C: reject deactivated users — kill session, clear cookie.
+			if row.DeactivatedAt.Valid {
+				_ = q.DeleteSession(c.Request().Context(), tokenHash)
+				ClearSessionCookie(c, CookieSecureForEnv(cfg.Environment))
+				return next(c)
+			}
 			// Sliding window: extend expiry on successful resolution
 			newExpiry := time.Now().Add(SessionDuration)
 			_ = q.UpdateSessionExpiry(c.Request().Context(), db.UpdateSessionExpiryParams{

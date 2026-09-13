@@ -167,6 +167,11 @@ func (h *Handler) Login(c echo.Context) error {
 		return observe.RespondError(c, http.StatusUnauthorized, "invalid credentials", err)
 	}
 
+	// Stage-11C: reject deactivated users at login.
+	if user.DeactivatedAt.Valid {
+		return observe.RespondError(c, http.StatusUnauthorized, "account deactivated", nil)
+	}
+
 	token, err := GenerateToken()
 	if err != nil {
 		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
