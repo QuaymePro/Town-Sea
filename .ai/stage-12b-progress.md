@@ -9,4 +9,4 @@
 | E       | done      | ✅       | 243cfb1 | Agent profile polish: avatar, milestone badges, stats |
 | F       | done      | ✅       | 243cfb1 | Settings page: avatar, bio, socials, slug editing |
 | G       | done      | ✅       | 243cfb1 | Public agent directory: SSR, search, pagination |
-| H       | done      | ✅       | 6895b1f | 5 E2E specs: settings, avatar, profile, directory, redirect |
+| H       | done      | ⚠️       | 243cfb1+6191191 | 5 E2E specs; 12/14 pass, 2 rate-limit-only failures (pass individually) |
