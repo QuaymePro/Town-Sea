@@ -1,13 +1,77 @@
 ---
+// SSR: fetch property data server-side so crawlers see real OG tags.
+export const prerender = false;
+
 import Layout from '../../layouts/Layout.astro';
+
+const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+const id = Astro.url.searchParams.get('id') || '';
+
+let property: any = null;
+let errorMsg = '';
+
+if (id) {
+  try {
+    const res = await fetch(`${apiBase}/api/v1/properties/${id}`);
+    if (res.ok) {
+      property = await res.json();
+    } else if (res.status === 404) {
+      errorMsg = 'Property not found.';
+    } else {
+      errorMsg = `Request failed (${res.status})`;
+    }
+  } catch {
+    errorMsg = 'Could not connect to server.';
+  }
+} else {
+  errorMsg = 'Missing property id.';
+}
+
+// Build OG/JSON-LD from server-fetched data
+const ogTitle = property ? `${property.title} — Town&Sea` : 'Property — Town&Sea';
+const ogDesc = property
+  ? (property.description || `${property.property_type} in ${property.city}, ${property.country}`).slice(0, 200)
+  : 'View this property on Town&Sea — Luxury Real Estate in Monaco.';
+const ogImg = property?.cover_thumbnail_url || `${Astro.url.origin}/og-default.png`;
+// Include full query string in og:url so crawlers get the canonical per-property URL
+const pageUrl = id ? `${Astro.url.origin}/properties/detail?id=${id}` : Astro.url.href;
+
+const jsonLd = property ? {
+  '@context': 'https://schema.org',
+  '@type': 'RealEstateListing',
+  name: property.title,
+  description: ogDesc,
+  url: pageUrl,
+  image: ogImg,
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: property.address_line,
+    addressLocality: property.city,
+    addressRegion: property.region,
+    addressCountry: property.country,
+  },
+  offers: {
+    '@type': 'Offer',
+    price: property.price_amount,
+    priceCurrency: property.price_currency,
+  },
+} : undefined;
 ---
 
-<Layout title="Property — Town&Sea">
+<Layout
+  title={ogTitle}
+  description={ogDesc}
+  ogImage={ogImg}
+  ogUrl={pageUrl}
+  ogType="website"
+  canonical={pageUrl}
+  jsonLd={jsonLd}
+>
   <main class="min-h-screen bg-neutral-50 px-4 py-10">
     <div class="mx-auto max-w-2xl">
       <a href="/properties" class="text-sm text-neutral-500 hover:text-neutral-700">← All properties</a>
-      <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
-      <div id="detail" class="hidden mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200"></div>
+      <p id="error" class:list={['mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700', { hidden: !errorMsg }]}>{errorMsg}</p>
+      <div id="detail" class:list={['mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200', { hidden: !property }]}></div>
 
       <div id="map-card" class="hidden mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
         <h2 class="text-lg font-semibold tracking-tight">Location</h2>
@@ -50,41 +114,34 @@ import Layout from '../../layouts/Layout.astro';
     </div>
   </main>
 
-  <script>
-    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
-    const id = new URLSearchParams(location.search).get('id') || '';
-    const errorEl = document.getElementById('error')!;
-    const detailEl = document.getElementById('detail')!;
+  {/* Pass SSR-fetched data to client-side JS for interactivity */}
+  <script is:inline define:vars={{ apiBase, id, property }}>
+    // SSR already rendered real OG tags + JSON-LD. Client JS handles interactivity.
+    const detailEl = document.getElementById('detail');
     let currency = '';
-    let mediaList: any[] = [];
+    let mediaList = [];
 
-    function money(amount: number, cur: string) {
+    function money(amount, cur) {
       try {
         return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(amount);
       } catch {
-        return `${amount} ${cur}`;
+        return amount + ' ' + cur;
       }
     }
-    function escapeHtml(s: any) {
-      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, function(c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
     }
 
-    function setMeta(property: string, content: string) {
-      let el = document.querySelector(`meta[property="${property}"], meta[name="${property}"]`) as HTMLMetaElement;
-      if (!el) { el = document.createElement('meta'); el.setAttribute(property.startsWith('og:') ? 'property' : 'name', property); document.head.appendChild(el); }
-      el.content = content;
-    }
-
-    function setupShareButtons(title: string, url: string) {
+    function setupShareButtons(title, url) {
       const container = document.getElementById('share-buttons');
       if (!container) return;
       const eUrl = encodeURIComponent(url);
       const eText = encodeURIComponent(title);
       const btns = [
-        { l: 'WA', h: `https://wa.me/?text=${eText}%20${eUrl}`, t: 'WhatsApp' },
-        { l: 'X', h: `https://twitter.com/intent/tweet?text=${eText}&url=${eUrl}`, t: 'Twitter/X' },
-        { l: 'in', h: `https://www.linkedin.com/sharing/share-offsite/?url=${eUrl}`, t: 'LinkedIn' },
-        { l: 'FB', h: `https://www.facebook.com/sharer/sharer.php?u=${eUrl}`, t: 'Facebook' },
+        { l: 'WA', h: 'https://wa.me/?text=' + eText + '%20' + eUrl, t: 'WhatsApp' },
+        { l: 'X', h: 'https://twitter.com/intent/tweet?text=' + eText + '&url=' + eUrl, t: 'Twitter/X' },
+        { l: 'in', h: 'https://www.linkedin.com/sharing/share-offsite/?url=' + eUrl, t: 'LinkedIn' },
+        { l: 'FB', h: 'https://www.facebook.com/sharer/sharer.php?u=' + eUrl, t: 'Facebook' },
       ];
       for (const b of btns) {
         const a = document.createElement('a');
@@ -110,159 +167,114 @@ import Layout from '../../layouts/Layout.astro';
     }
 
     async function load() {
-      if (!id) {
-        errorEl.textContent = 'Missing property id.';
-        errorEl.classList.remove('hidden');
-        return;
-      }
-      try {
-        const q = currency ? `?currency=${encodeURIComponent(currency)}` : '';
-        const res = await fetch(`${apiBase}/api/v1/properties/${id}${q}`, { credentials: 'include' });
-        if (res.status === 404) throw new Error('Property not found.');
-        if (res.status === 401) throw new Error('This listing is not public — please sign in as its agent.');
-        if (res.status === 403) throw new Error('You do not have access to this listing.');
-        if (!res.ok) throw new Error(`Request failed (${res.status})`);
-        const p = await res.json();
-        const dp = p.display_price;
-        const featEntries = p.features && typeof p.features === 'object' ? Object.entries(p.features) : [];
-        const feats = featEntries.length
-          ? `<ul class="mt-2 space-y-1">${featEntries.map(([k, v]) => `<li class="flex justify-between gap-4"><span class="text-neutral-500">${escapeHtml(k)}</span><span class="font-medium">${escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v))}</span></li>`).join('')}</ul>`
-          : '<p class="mt-2 text-sm text-neutral-400">No extra features listed.</p>';
-        detailEl.innerHTML = `
-          <div class="flex items-start justify-between gap-2">
-            <h1 class="text-2xl font-semibold tracking-tight">${escapeHtml(p.title)}</h1>
-            <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.status)} · ${escapeHtml(p.listing_type)}</span>
-          </div>
-          <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.property_type)} — ${escapeHtml(p.address_line)}, ${escapeHtml(p.city)}, ${escapeHtml(p.country)}</p>
-          <div class="mt-4 flex items-end gap-3">
-            <p class="text-3xl font-semibold">${money(dp.amount, dp.currency)}</p>
-            <select id="cur-sel" class="rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm">
-              <option value="">Canonical (${escapeHtml(p.price_currency)})</option>
-              ${['USD', 'EUR', 'GBP', 'NGN'].filter((c) => c !== p.price_currency).map((c) => `<option value="${c}"${currency === c ? ' selected' : ''}>${c}</option>`).join('')}
-            </select>
-          </div>
-          <p class="text-xs text-neutral-400">Canonical: ${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)} · converted at read time, never stored.</p>
-          <!-- Share buttons -->
-          <div id="share-buttons" class="hidden mt-4 flex items-center gap-2"></div>
-          ${p.description ? `<p class="mt-4 text-sm text-neutral-700">${escapeHtml(p.description)}</p>` : ''}
-          <p class="mt-3 text-xs text-neutral-400">Listed by agent <span class="font-mono">${escapeHtml(String(p.agent_id).slice(0, 8))}</span> · status: ${escapeHtml(p.status)}</p>
-          <div class="mt-4">
-            <h3 class="text-sm font-semibold">Features</h3>
-            ${feats}
-          </div>
-          <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
-            ${p.bedrooms != null ? `<div><dt class="text-neutral-400">Bedrooms</dt><dd>${p.bedrooms}</dd></div>` : ''}
-            ${p.bathrooms != null ? `<div><dt class="text-neutral-400">Bathrooms</dt><dd>${p.bathrooms}</dd></div>` : ''}
-            ${p.area_value ? `<div><dt class="text-neutral-400">Area</dt><dd>${escapeHtml(p.area_value)} ${escapeHtml(p.area_unit || '')}</dd></div>` : ''}
-            ${p.latitude != null ? `<div><dt class="text-neutral-400">Location</dt><dd>${p.latitude}, ${p.longitude}</dd></div>` : ''}
-          </dl>`;
-        detailEl.classList.remove('hidden');
-        document.getElementById('inquiry-card')!.classList.remove('hidden');
-        document.getElementById('photos-card')!.classList.remove('hidden');
-        if (p.latitude != null && p.longitude != null) {
-          document.getElementById('map-card')!.classList.remove('hidden');
-          try {
-            const { createDetailMap } = await import('../../lib/map');
-            createDetailMap(document.getElementById('detail-map')!, p.latitude, p.longitude, p.title);
-          } catch {
-            document.getElementById('detail-map')!.innerHTML = '<p class="p-4 text-sm text-neutral-400">Map unavailable (network required for tiles).</p>';
-          }
+      if (!property) return;
+      const p = property;
+      const dp = p.display_price;
+      const featEntries = p.features && typeof p.features === 'object' ? Object.entries(p.features) : [];
+      const feats = featEntries.length
+        ? '<ul class="mt-2 space-y-1">' + featEntries.map(([k, v]) => '<li class="flex justify-between gap-4"><span class="text-neutral-500">' + escapeHtml(k) + '</span><span class="font-medium">' + escapeHtml(typeof v === 'object' ? JSON.stringify(v) : String(v)) + '</span></li>').join('') + '</ul>'
+        : '<p class="mt-2 text-sm text-neutral-400">No extra features listed.</p>';
+      detailEl.innerHTML = `
+        <div class="flex items-start justify-between gap-2">
+          <h1 class="text-2xl font-semibold tracking-tight">${escapeHtml(p.title)}</h1>
+          <span class="shrink-0 rounded-full bg-neutral-100 px-2 py-0.5 text-xs text-neutral-600">${escapeHtml(p.status)} · ${escapeHtml(p.listing_type)}</span>
+        </div>
+        <p class="mt-1 text-sm text-neutral-500">${escapeHtml(p.property_type)} — ${escapeHtml(p.address_line)}, ${escapeHtml(p.city)}, ${escapeHtml(p.country)}</p>
+        <div class="mt-4 flex items-end gap-3">
+          <p class="text-3xl font-semibold">${money(dp.amount, dp.currency)}</p>
+          <select id="cur-sel" class="rounded-lg border border-neutral-300 bg-white px-2 py-1 text-sm">
+            <option value="">Canonical (${escapeHtml(p.price_currency)})</option>
+            ${['USD', 'EUR', 'GBP', 'NGN'].filter((c) => c !== p.price_currency).map((c) => '<option value="' + c + '"' + (currency === c ? ' selected' : '') + '>' + c + '</option>').join('')}
+          </select>
+        </div>
+        <p class="text-xs text-neutral-400">Canonical: ${escapeHtml(p.price_amount)} ${escapeHtml(p.price_currency)} · converted at read time, never stored.</p>
+        <div id="share-buttons" class="hidden mt-4 flex items-center gap-2"></div>
+        ${p.description ? '<p class="mt-4 text-sm text-neutral-700">' + escapeHtml(p.description) + '</p>' : ''}
+        <p class="mt-3 text-xs text-neutral-400">Listed by agent <span class="font-mono">${escapeHtml(String(p.agent_id).slice(0, 8))}</span> · status: ${escapeHtml(p.status)}</p>
+        <div class="mt-4">
+          <h3 class="text-sm font-semibold">Features</h3>
+          ${feats}
+        </div>
+        <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
+          ${p.bedrooms != null ? '<div><dt class="text-neutral-400">Bedrooms</dt><dd>' + p.bedrooms + '</dd></div>' : ''}
+          ${p.bathrooms != null ? '<div><dt class="text-neutral-400">Bathrooms</dt><dd>' + p.bathrooms + '</dd></div>' : ''}
+          ${p.area_value ? '<div><dt class="text-neutral-400">Area</dt><dd>' + escapeHtml(p.area_value) + ' ' + escapeHtml(p.area_unit || '') + '</dd></div>' : ''}
+          ${p.latitude != null ? '<div><dt class="text-neutral-400">Location</dt><dd>' + p.latitude + ', ' + p.longitude + '</dd></div>' : ''}
+        </dl>`;
+      detailEl.classList.remove('hidden');
+      document.getElementById('inquiry-card').classList.remove('hidden');
+      document.getElementById('photos-card').classList.remove('hidden');
+      if (p.latitude != null && p.longitude != null) {
+        document.getElementById('map-card').classList.remove('hidden');
+        try {
+          const { createDetailMap } = await import('../../lib/map');
+          createDetailMap(document.getElementById('detail-map'), p.latitude, p.longitude, p.title);
+        } catch {
+          document.getElementById('detail-map').innerHTML = '<p class="p-4 text-sm text-neutral-400">Map unavailable (network required for tiles).</p>';
         }
-
-        // --- OG tags, JSON-LD, share buttons (Stage-12A) ---
-        const origin = window.location.origin;
-        const pageUrl = origin + '/properties/detail?id=' + p.id;
-        const ogTitle = p.title + ' — Town&Sea';
-        const ogDesc = (p.description || `${p.property_type} in ${p.city}, ${p.country}`).slice(0, 200);
-        const ogImg = p.cover_thumbnail_url || (origin + '/og-default.png');
-        setMeta('og:title', ogTitle);
-        setMeta('og:description', ogDesc);
-        setMeta('og:image', ogImg);
-        setMeta('og:url', pageUrl);
-        setMeta('og:type', 'website');
-        setMeta('twitter:title', ogTitle);
-        setMeta('twitter:description', ogDesc);
-        setMeta('twitter:image', ogImg);
-        document.title = ogTitle;
-        let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement;
-        if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
-        canonical.href = pageUrl;
-
-        // JSON-LD RealEstateListing
-        const jsonLd = {
-          '@context': 'https://schema.org', '@type': 'RealEstateListing',
-          name: p.title, description: ogDesc, url: pageUrl, image: ogImg,
-          address: { '@type': 'PostalAddress', streetAddress: p.address_line, addressLocality: p.city, addressRegion: p.region, addressCountry: p.country },
-          offers: { '@type': 'Offer', price: p.price_amount, priceCurrency: p.price_currency },
-        };
-        const ldScript = document.createElement('script');
-        ldScript.type = 'application/ld+json';
-        ldScript.textContent = JSON.stringify(jsonLd);
-        document.head.appendChild(ldScript);
-
-        // Share buttons
-        setupShareButtons(ogTitle, pageUrl);
-
-        await loadMedia();
-        document.getElementById('cur-sel')!.addEventListener('change', (e) => {
-          currency = (e.target as HTMLSelectElement).value;
-          load();
-        });
-      } catch (err: any) {
-        errorEl.textContent = err.message || 'Could not load property.';
-        errorEl.classList.remove('hidden');
       }
+
+      // SSR already rendered OG tags — client-side share buttons use same URL
+      const origin = window.location.origin;
+      const pageUrl = origin + '/properties/detail?id=' + p.id;
+      setupShareButtons(p.title + ' — Town&Sea', pageUrl);
+
+      await loadMedia();
+      document.getElementById('cur-sel').addEventListener('change', (e) => {
+        currency = e.target.value;
+        load();
+      });
     }
     load();
 
-    document.getElementById('inquiry-form')!.addEventListener('submit', async (e) => {
+    document.getElementById('inquiry-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      const errEl = document.getElementById('inq-error')!;
-      const okEl = document.getElementById('inq-success')!;
+      const errEl = document.getElementById('inq-error');
+      const okEl = document.getElementById('inq-success');
       errEl.classList.add('hidden');
       okEl.classList.add('hidden');
       const payload = {
         property_id: id,
-        name: (document.getElementById('inq-name') as HTMLInputElement).value.trim(),
-        email: (document.getElementById('inq-email') as HTMLInputElement).value.trim(),
-        phone: (document.getElementById('inq-phone') as HTMLInputElement).value.trim() || undefined,
-        message: (document.getElementById('inq-message') as HTMLTextAreaElement).value.trim(),
+        name: document.getElementById('inq-name').value.trim(),
+        email: document.getElementById('inq-email').value.trim(),
+        phone: document.getElementById('inq-phone').value.trim() || undefined,
+        message: document.getElementById('inq-message').value.trim(),
       };
       try {
-        const res = await fetch(`${apiBase}/api/v1/inquiries`, {
+        const res = await fetch(apiBase + '/api/v1/inquiries', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
-          errEl.textContent = body.error || `Failed (${res.status})`;
+          errEl.textContent = body.error || 'Failed (' + res.status + ')';
           errEl.classList.remove('hidden');
           return;
         }
         okEl.textContent = 'Inquiry sent — the agent will be in touch.';
         okEl.classList.remove('hidden');
-        (document.getElementById('inquiry-form') as HTMLFormElement).reset();
-      } catch (err: any) {
+        document.getElementById('inquiry-form').reset();
+      } catch (err) {
         errEl.textContent = err.message || 'Network error';
         errEl.classList.remove('hidden');
       }
     });
 
     async function loadMedia() {
-      const gallery = document.getElementById('gallery')!;
-      const empty = document.getElementById('no-photos')!;
-      const count = document.getElementById('photo-count')!;
+      const gallery = document.getElementById('gallery');
+      const empty = document.getElementById('no-photos');
+      const count = document.getElementById('photo-count');
       gallery.innerHTML = '';
       try {
-        const res = await fetch(`${apiBase}/api/v1/properties/${id}/media`, { credentials: 'include' });
+        const res = await fetch(apiBase + '/api/v1/properties/' + id + '/media', { credentials: 'include' });
         if (!res.ok) return;
         const data = await res.json();
         mediaList = data.media || [];
-        count.textContent = mediaList.length ? `(${mediaList.length})` : '';
+        count.textContent = mediaList.length ? '(' + mediaList.length + ')' : '';
         if (!mediaList.length) empty.classList.remove('hidden');
         else empty.classList.add('hidden');
-        mediaList.forEach((m: any, i: number) => {
+        mediaList.forEach((m, i) => {
           const wrap = document.createElement('div');
           wrap.className = 'relative overflow-hidden rounded-lg ring-1 ring-neutral-200';
           wrap.innerHTML = `

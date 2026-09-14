@@ -6,6 +6,8 @@ interface Props {
   ogUrl?: string;
   ogType?: string;
   canonical?: string;
+  /** JSON-LD structured data — injected as a <script type="application/ld+json"> tag. */
+  jsonLd?: Record<string, unknown>;
 }
 
 const {
@@ -15,11 +17,13 @@ const {
   ogUrl,
   ogType = 'website',
   canonical,
+  jsonLd,
 } = Astro.props;
 
 const siteName = 'Town&Sea';
 const base = Astro.url.origin;
 const fullOgImage = ogImage.startsWith('http') ? ogImage : base + ogImage;
+// Use explicit ogUrl when provided (includes query params); fall back to current URL.
 const fullUrl = ogUrl || Astro.url.href;
 ---
 
@@ -48,6 +52,11 @@ const fullUrl = ogUrl || Astro.url.href;
 
     {/* Canonical */}
     {canonical && <link rel="canonical" href={canonical} />}
+
+    {/* JSON-LD structured data (server-rendered for crawlers) */}
+    {jsonLd && (
+      <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+    )}
   </head>
   <body class="min-h-screen bg-white text-neutral-900 antialiased">
     <slot />

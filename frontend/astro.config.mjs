@@ -1,9 +1,9 @@
 import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
 import sitemap from '@astrojs/sitemap';
+import node from '@astrojs/node';
 
 // Production domain for sitemap + canonical URLs. UPDATE BEFORE DEPLOY.
-// Placeholder: the real domain must be set in production environment.
 const SITE_URL = process.env.SITE_URL || 'https://townandsea.example.com';
 
 // https://astro.build/configuration
@@ -21,6 +21,11 @@ export default defineConfig({
         !page.includes('/properties/new'),
     }),
   ],
+  // static (default): SSR opt-in per page via `export const prerender = false`
+  output: 'static',
+  adapter: node({
+    mode: 'standalone',
+  }),
   site: SITE_URL,
   server: {
     port: 4321,

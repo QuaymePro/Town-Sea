@@ -1,6 +1,5 @@
 import { test, expect, request as newRequest } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, AGENT_PASSWORD, agentEmail as makeAgentEmail } from '../helpers/auth';
-import { loginAs } from '../helpers/auth';
+import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, AGENT_PASSWORD } from '../helpers/auth';
 
 const stamp = Date.now() % 100000;
 
