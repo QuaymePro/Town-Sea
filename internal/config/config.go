@@ -53,6 +53,9 @@ type Config struct {
 	// duration string ("15m"); invalid or missing values fall back to
 	// the default. Never zero: non-positive values also fall back.
 	AlertInterval time.Duration
+
+	// Stage-12B: number of days old agent slugs redirect to current slug.
+	SlugRedirectDays int
 }
 
 // Load reads configuration from environment variables.
@@ -78,6 +81,8 @@ func Load() (*Config, error) {
 		AppBaseURL:      strings.TrimSuffix(getEnv("APP_BASE_URL", "http://localhost:4321"), "/"),
 
 		AlertInterval: getEnvDuration("ALERT_INTERVAL", 15*time.Minute),
+
+		SlugRedirectDays: getEnvInt("SLUG_REDIRECT_DAYS", 30),
 	}
 
 	if cfg.DatabaseURL == "" {
@@ -104,6 +109,10 @@ func (c *Config) validate() error {
 	}
 	if !validEnvs[c.Environment] {
 		return fmt.Errorf("ENVIRONMENT must be one of: development, staging, production; got %q", c.Environment)
+	}
+
+	if c.SlugRedirectDays < 1 {
+		return fmt.Errorf("SLUG_REDIRECT_DAYS must be at least 1; got %d", c.SlugRedirectDays)
 	}
 
 	return nil

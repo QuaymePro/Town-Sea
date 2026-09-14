@@ -24,6 +24,7 @@ import (
 	"github.com/townandsea/townandsea/internal/property"
 	"github.com/townandsea/townandsea/internal/ratelimit"
 	"github.com/townandsea/townandsea/internal/storage"
+	"github.com/townandsea/townandsea/internal/user"
 )
 
 // corsAllowMethods is the single source for the CORS allow-list. The
@@ -129,13 +130,22 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		admin.POST("/users/:id/reactivate", adminH.ReactivateUser)
 		// Stage-11C: agent directory (admin-only, lives under /agents not /admin/agents).
 		adminH.SetConfig(cfg)
-		v1.GET("/agents", adminH.ListAgents, auth.RequireRole("admin"))
 		admin.GET("/system", adminH.GetSystemInfo)
 
 		// Stage-12A: public agent profile endpoints (no auth required).
 		agentH := agent.NewHandlerWithStorage(q, newStorageFromConfig(cfg))
 		v1.GET("/agents/by-slug/:slug", agentH.GetAgentProfile)
 		v1.GET("/agents/:id/listings", agentH.GetAgentListings)
+
+		// Stage-12B: public agent directory (no auth required).
+		v1.GET("/agents", agentH.ListAgentsDirectory)
+
+		// Stage-12B: authenticated user profile endpoints.
+		userH := user.NewHandler(q, cfg, newStorageFromConfig(cfg))
+		v1.GET("/users/me", userH.GetMe, auth.RequireAuth())
+		v1.PATCH("/users/me", userH.PatchMe, auth.RequireAuth())
+		v1.POST("/users/me/avatar", userH.UploadAvatar, auth.RequireAuth())
+		v1.DELETE("/users/me/avatar", userH.DeleteAvatar, auth.RequireAuth())
 
 		// Stage-02: property aggregate (Stage-06: storage injected for media).
 		ph := property.NewHandlerWithStorage(q, cfg, newStorageFromConfig(cfg))

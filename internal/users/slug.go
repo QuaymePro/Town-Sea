@@ -3,6 +3,7 @@ package users
 
 import (
 	"database/sql"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,6 +29,8 @@ var reservedWords = map[string]bool{
 	"help":       true,
 	"privacy":    true,
 	"terms":      true,
+	"settings":   true,
+	"profile":    true,
 }
 
 var nonAlphanum = regexp.MustCompile(`[^a-z0-9]+`)
@@ -118,4 +121,22 @@ func IsReservedSlug(slug string) bool {
 func NullSlugFromName(name string) sql.NullString {
 	slug := GenerateSlug(name)
 	return sql.NullString{String: slug, Valid: true}
+}
+
+// ValidateSlug checks if a slug is valid for use.
+// Rules: lowercase, alphanumeric + hyphens, 3-64 chars, not a reserved word.
+func ValidateSlug(slug string) error {
+	if len(slug) < 3 {
+		return fmt.Errorf("slug must be at least 3 characters")
+	}
+	if len(slug) > 64 {
+		return fmt.Errorf("slug must be at most 64 characters")
+	}
+	if !regexp.MustCompile(`^[a-z0-9-]+$`).MatchString(slug) {
+		return fmt.Errorf("slug must contain only lowercase letters, numbers, and hyphens")
+	}
+	if reservedWords[slug] {
+		return fmt.Errorf("slug %q is reserved", slug)
+	}
+	return nil
 }
