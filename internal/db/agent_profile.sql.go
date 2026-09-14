@@ -164,3 +164,17 @@ func (q *Queries) SlugExists(ctx context.Context, slug sql.NullString) (bool, er
 	err := row.Scan(&exists)
 	return exists, err
 }
+
+const updateUserSlug = `-- name: UpdateUserSlug :exec
+UPDATE users SET slug = $2 WHERE id = $1
+`
+
+type UpdateUserSlugParams struct {
+	ID   uuid.UUID      `json:"id"`
+	Slug sql.NullString `json:"slug"`
+}
+
+func (q *Queries) UpdateUserSlug(ctx context.Context, arg UpdateUserSlugParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserSlug, arg.ID, arg.Slug)
+	return err
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/observe"
+	userspkg "github.com/townandsea/townandsea/internal/users"
 )
 
 type Handler struct {
@@ -253,6 +254,18 @@ func (h *Handler) AdminCreateUser(c echo.Context) error {
 			return observe.RespondError(c, http.StatusConflict, "email already registered", err)
 		}
 		return observe.RespondError(c, http.StatusInternalServerError, "failed to create user", err)
+	}
+	// Stage-12A: auto-generate slug for agents and admins.
+	if req.Role == "agent" || req.Role == "admin" {
+		slugExistsFn := func(slug string) (bool, error) {
+			return h.q.SlugExists(c.Request().Context(), sql.NullString{String: slug, Valid: true})
+		}
+		if slug, err := userspkg.ResolveSlug(req.Name, slugExistsFn); err == nil && slug != "" {
+			_ = h.q.UpdateUserSlug(c.Request().Context(), db.UpdateUserSlugParams{
+				ID:   id,
+				Slug: sql.NullString{String: slug, Valid: true},
+			})
+		}
 	}
 	return c.JSON(http.StatusCreated, toUserResponse(user))
 }

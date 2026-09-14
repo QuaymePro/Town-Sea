@@ -29,3 +29,6 @@ LIMIT $2 OFFSET $3;
 
 -- name: SlugExists :one
 SELECT EXISTS(SELECT 1 FROM users WHERE slug = $1) AS exists;
+
+-- name: UpdateUserSlug :exec
+UPDATE users SET slug = $2 WHERE id = $1;

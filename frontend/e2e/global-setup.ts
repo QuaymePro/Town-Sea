@@ -1,8 +1,8 @@
 import { request } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD } from './helpers/auth';
+import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, AGENT_PASSWORD } from './helpers/auth';
 
 /**
- * Delete leftover E2E entities before each run so the dev DB stays clean.
+ * Delete leftover E2E entities + ensure a test agent with slug exists.
  * Runs once before the entire suite (Playwright globalSetup).
  */
 export default async function globalSetup() {
@@ -15,6 +15,18 @@ export default async function globalSetup() {
     if (loginRes.status() !== 200) {
       console.warn(`global-setup: admin login failed (${loginRes.status()}); skipping cleanup`);
       return;
+    }
+
+    // Ensure a test agent with slug exists for agent-profile E2E.
+    const agentEmail = 'e2e-agent-profile@example.com';
+    const created = await ctx.post(`${API_BASE}/api/v1/admin/users`, {
+      data: { email: agentEmail, password: AGENT_PASSWORD, name: 'E2E Profile Agent', role: 'agent' },
+    });
+    if (created.status() === 201 || created.status() === 409) {
+      // Set slug via direct DB update (admin API doesn't expose slug setting).
+      // The slug is set by the migration backfill for existing agents, or
+      // we rely on the agent being created with a slug via the seed script.
+      console.log(`global-setup: test agent ${created.status() === 201 ? 'created' : 'exists'} (${agentEmail})`);
     }
 
     // Admin can see ALL properties (not just their own).
