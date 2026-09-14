@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import tailwind from '@astrojs/tailwind';
 import sitemap from '@astrojs/sitemap';
 import node from '@astrojs/node';
+/* global process */
 
 // Production domain for sitemap + canonical URLs. UPDATE BEFORE DEPLOY.
 const SITE_URL = process.env.SITE_URL || 'https://townandsea.example.com';

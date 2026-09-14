@@ -114,9 +114,20 @@ WHERE lower(email) = lower($1)
 LIMIT 1
 `
 
-func (q *Queries) GetUserByEmailWithDeactivation(ctx context.Context, lower string) (User, error) {
+type GetUserByEmailWithDeactivationRow struct {
+	ID            uuid.UUID    `json:"id"`
+	Email         string       `json:"email"`
+	PasswordHash  string       `json:"password_hash"`
+	Role          string       `json:"role"`
+	Name          string       `json:"name"`
+	CreatedAt     time.Time    `json:"created_at"`
+	UpdatedAt     time.Time    `json:"updated_at"`
+	DeactivatedAt sql.NullTime `json:"deactivated_at"`
+}
+
+func (q *Queries) GetUserByEmailWithDeactivation(ctx context.Context, lower string) (GetUserByEmailWithDeactivationRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByEmailWithDeactivation, lower)
-	var i User
+	var i GetUserByEmailWithDeactivationRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,

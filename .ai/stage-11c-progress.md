@@ -8,8 +8,4 @@
 | C       | complete  | ✓        | cd5e5ca | Agent directory |
 | D       | complete  | ✓        | a580162 | Property oversight |
 | E       | complete  | ✓        | f61f541 | System config view |
-| G       | in-progress | —      |        | Playwright E2E |
-| C       | pending   | —        | —      | Agent directory |
-| D       | pending   | —        | —      | Property oversight |
-| E       | pending   | —        | —      | System config view |
-| G       | pending   | —        | —      | Playwright E2E |
+| G       | complete  | ✓        | dff98a4 | Playwright E2E — 12/12 passing |
