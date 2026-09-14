@@ -33,7 +33,7 @@ const ogTitle = agent ? `${agent.name} — Town&Sea Agent` : 'Agent — Town&Sea
 const ogDesc = agent
   ? (agent.bio ? agent.bio.slice(0, 200) : `${agent.name} — luxury real estate agent on Town&Sea. ${agent.listing_count} published listings.`)
   : 'View this agent\'s profile and published property listings on Town&Sea.';
-const ogImg = `${Astro.url.origin}/og-default.png`;
+const ogImg = agent?.avatar_url || `${Astro.url.origin}/og-default.png`;
 
 const jsonLd = agent ? (() => {
   const ld: Record<string, any> = {
@@ -43,6 +43,9 @@ const jsonLd = agent ? (() => {
     url: pageUrl,
     description: ogDesc,
   };
+  if (agent.avatar_url) {
+    ld.image = agent.avatar_url;
+  }
   if (agent.social_links && typeof agent.social_links === 'object') {
     const urls = Object.values(agent.social_links).filter(Boolean);
     if (urls.length) ld.sameAs = urls;
@@ -50,19 +53,25 @@ const jsonLd = agent ? (() => {
   return ld;
 })() : undefined;
 
-// Pre-compute milestone for SSR
-let showMilestone = false;
+// Pre-compute milestone for SSR (highest tier only: 5/10/15yr)
+let milestoneText = '';
 if (agent) {
   const created = new Date(agent.created_at);
-  const fiveYearsAgo = new Date();
-  fiveYearsAgo.setFullYear(fiveYearsAgo.getFullYear() - 5);
-  showMilestone = created < fiveYearsAgo;
+  const now = new Date();
+  const yearsActive = Math.floor((now.getTime() - created.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+  if (yearsActive >= 15) {
+    milestoneText = '★ 15+ Year Agent';
+  } else if (yearsActive >= 10) {
+    milestoneText = '★ 10+ Year Agent';
+  } else if (yearsActive >= 5) {
+    milestoneText = '★ 5+ Year Agent';
+  }
 }
 
 // Pre-compute social links array for SSR
 const socialLinksArr: Array<{ platform: string; url: string; icon: string }> = [];
 if (agent?.social_links && typeof agent.social_links === 'object') {
-  const icons: Record<string, string> = { whatsapp: '💬', twitter: '🐦', linkedin: '💼', facebook: '📘', instagram: '📷' };
+  const icons: Record<string, string> = { whatsapp: '💬', twitter: '🐦', linkedin: '💼', facebook: '📘', instagram: '📷', email: '✉️' };
   for (const [platform, url] of Object.entries(agent.social_links)) {
     if (url) socialLinksArr.push({ platform, url: url as string, icon: icons[platform] || '🔗' });
   }
@@ -80,42 +89,78 @@ if (agent?.social_links && typeof agent.social_links === 'object') {
 >
   <main class="min-h-screen bg-neutral-50 px-4 py-10">
     <div class="mx-auto max-w-4xl">
-      <a href="/properties" class="text-sm text-neutral-500 hover:text-neutral-700">← All properties</a>
+      <a href="/agents" class="text-sm text-neutral-500 hover:text-neutral-700">← All agents</a>
       <p id="error" class:list={['mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700', { hidden: !errorMsg }]}>{errorMsg}</p>
 
       {/* SSR-rendered agent header — real data visible to crawlers */}
       <div id="agent-header" class:list={['mt-6 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200', { hidden: !agent }]}>
-        <div class="flex items-start justify-between">
-          <div>
-            <h1 id="agent-name" class="text-2xl font-bold tracking-tight text-neutral-900">
-              {agent?.name || ''}
-            </h1>
-            <p id="agent-slug" class="mt-1 text-sm text-neutral-400">
-              {agent ? `@${agent.slug}` : ''}
-            </p>
-            {showMilestone && (
-              <div id="milestone-badge" class="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
-                ★ 5+ Year Agent
+        <div class="flex items-start gap-4">
+          {/* Avatar */}
+          <div class="shrink-0">
+            {agent?.avatar_url ? (
+              <img src={agent.avatar_url} alt={agent.name} class="h-20 w-20 rounded-full object-cover ring-2 ring-neutral-200" />
+            ) : (
+              <div class="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-bold text-neutral-500">
+                {agent?.name?.charAt(0)?.toUpperCase() || '?'}
               </div>
             )}
           </div>
-          <div id="share-buttons" class="hidden flex items-center gap-2"></div>
+
+          {/* Name + badge + stats */}
+          <div class="flex-1">
+            <div class="flex items-start justify-between">
+              <div>
+                <h1 id="agent-name" class="text-2xl font-bold tracking-tight text-neutral-900">
+                  {agent?.name || ''}
+                </h1>
+                <p id="agent-slug" class="mt-1 text-sm text-neutral-400">
+                  {agent ? `@${agent.slug}` : ''}
+                </p>
+              </div>
+              <div id="share-buttons" class="hidden flex items-center gap-2"></div>
+            </div>
+
+            {/* Milestone badge */}
+            {milestoneText && (
+              <div id="milestone-badge" class="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
+                {milestoneText}
+              </div>
+            )}
+
+            {/* Stats strip (only if milestone earned) */}
+            {milestoneText && (
+              <div class="mt-3 flex gap-4 text-sm text-neutral-500">
+                <span><span class="font-medium text-neutral-700">{agent?.listing_count ?? 0}</span> listings</span>
+                <span>·</span>
+                <span>Member since {new Date(agent?.created_at).getFullYear()}</span>
+              </div>
+            )}
+          </div>
         </div>
+
+        {/* Bio */}
         {agent?.bio && (
           <p id="agent-bio" class="mt-4 text-neutral-600 leading-relaxed">{agent.bio}</p>
         )}
+
+        {/* Social links */}
         {socialLinksArr.length > 0 && (
-          <div id="social-links" class="mt-4 flex gap-3">
+          <div id="social-links" class="mt-4 flex flex-wrap gap-3">
             {socialLinksArr.map((link) => (
-              <a href={link.url} target="_blank" rel="noopener noreferrer" class="text-sm text-neutral-600 hover:text-neutral-900">
-                {link.icon} {link.platform}
+              <a href={link.url} target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-sm text-neutral-600 hover:text-neutral-900">
+                <span>{link.icon}</span>
+                <span>{link.platform}</span>
               </a>
             ))}
           </div>
         )}
-        <p class="mt-4 text-sm text-neutral-500">
-          <span id="listing-count" class="font-medium text-neutral-700">{agent?.listing_count ?? ''}</span> published listings
-        </p>
+
+        {/* Listing count (if no milestone) */}
+        {!milestoneText && (
+          <p class="mt-4 text-sm text-neutral-500">
+            <span id="listing-count" class="font-medium text-neutral-700">{agent?.listing_count ?? ''}</span> published listings
+          </p>
+        )}
       </div>
 
       {/* Contact form */}

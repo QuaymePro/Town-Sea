@@ -1,0 +1,357 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="Settings — Town&Sea">
+  <main class="min-h-screen bg-neutral-50 px-4 py-10">
+    <div class="mx-auto max-w-2xl">
+      <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Account Settings</h1>
+      <p class="mt-1 text-sm text-neutral-500">Manage your profile and preferences.</p>
+
+      {/* Loading state */}
+      <div id="loading" class="mt-6 text-sm text-neutral-500">Loading profile...</div>
+
+      {/* Error state */}
+      <p id="error" class="hidden mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"></p>
+
+      {/* Profile form */}
+      <form id="settings-form" class="hidden mt-6 space-y-6">
+        {/* Avatar section */}
+        <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+          <h2 class="text-lg font-semibold tracking-tight">Profile Photo</h2>
+          <div class="mt-4 flex items-center gap-4">
+            <div id="avatar-preview" class="shrink-0">
+              {/* Will be populated by JS */}
+            </div>
+            <div class="flex-1">
+              <input type="file" id="avatar-input" accept="image/jpeg,image/png,image/webp" class="hidden" />
+              <button type="button" id="avatar-upload-btn" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+                Upload photo
+              </button>
+              <button type="button" id="avatar-remove-btn" class="hidden ml-2 rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50">
+                Remove
+              </button>
+              <p class="mt-2 text-xs text-neutral-400">JPEG, PNG, or WebP. Max 10MB.</p>
+            </div>
+          </div>
+        </div>
+
+        {/* Basic info */}
+        <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+          <h2 class="text-lg font-semibold tracking-tight">Basic Information</h2>
+          <div class="mt-4 space-y-4">
+            <div>
+              <label class="block text-sm font-medium text-neutral-700" for="name">Name *</label>
+              <input id="name" required class="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-neutral-700" for="email-display">Email</label>
+              <input id="email-display" disabled class="mt-1 block w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-500" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-neutral-700" for="role-display">Role</label>
+              <input id="role-display" disabled class="mt-1 block w-full rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm text-neutral-500 capitalize" />
+            </div>
+          </div>
+        </div>
+
+        {/* Agent/Admin only: Bio + Socials + Slug */}
+        <div id="agent-section" class="hidden">
+          <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+            <h2 class="text-lg font-semibold tracking-tight">Public Profile</h2>
+            <p class="mt-1 text-sm text-neutral-500">This information is visible on your public agent profile.</p>
+
+            <div class="mt-4 space-y-4">
+              {/* Bio */}
+              <div>
+                <label class="block text-sm font-medium text-neutral-700" for="bio">Bio</label>
+                <textarea id="bio" rows="4" class="mt-1 block w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" placeholder="Tell clients about yourself..."></textarea>
+              </div>
+
+              {/* Social links */}
+              <div>
+                <label class="block text-sm font-medium text-neutral-700">Social Links</label>
+                <div class="mt-2 space-y-3">
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm text-neutral-500 w-20">WhatsApp</span>
+                    <input id="social-whatsapp" type="url" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" placeholder="https://wa.me/..." />
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm text-neutral-500 w-20">LinkedIn</span>
+                    <input id="social-linkedin" type="url" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" placeholder="https://linkedin.com/in/..." />
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm text-neutral-500 w-20">Twitter/X</span>
+                    <input id="social-twitter" type="url" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" placeholder="https://x.com/..." />
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm text-neutral-500 w-20">Facebook</span>
+                    <input id="social-facebook" type="url" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" placeholder="https://facebook.com/..." />
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm text-neutral-500 w-20">Email</span>
+                    <input id="social-email" type="email" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" placeholder="contact@example.com" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Slug editing */}
+              <div>
+                <label class="block text-sm font-medium text-neutral-700" for="slug">Profile URL</label>
+                <div class="mt-1 flex items-center gap-2">
+                  <span class="text-sm text-neutral-500">/agents/detail?slug=</span>
+                  <input id="slug" class="flex-1 rounded-lg border border-neutral-300 px-3 py-2 text-sm shadow-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500" />
+                </div>
+                <p id="slug-error" class="hidden mt-1 text-xs text-red-600"></p>
+              </div>
+
+              {/* View public profile link */}
+              <div id="profile-link-container" class="hidden">
+                <a id="profile-link" href="#" target="_blank" class="text-sm text-neutral-600 hover:text-neutral-900 underline">
+                  View public profile →
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Save button */}
+        <div class="flex items-center gap-4">
+          <button type="submit" id="save-btn" class="rounded-lg bg-neutral-900 px-6 py-2.5 text-sm font-medium text-white hover:bg-neutral-800 focus:outline-none focus:ring-2 focus:ring-neutral-500 focus:ring-offset-2">
+            Save changes
+          </button>
+          <p id="save-status" class="hidden text-sm"></p>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  {/* Slug change warning modal */}
+  <div id="slug-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+    <div class="mx-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <h3 class="text-lg font-semibold text-neutral-900">Change profile URL?</h3>
+      <p class="mt-2 text-sm text-neutral-600">
+        Changing your slug will break existing shared links. Old links will redirect for 30 days.
+      </p>
+      <div class="mt-6 flex justify-end gap-3">
+        <button type="button" id="slug-modal-cancel" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+          Cancel
+        </button>
+        <button type="button" id="slug-modal-confirm" class="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">
+          Change URL
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script is:inline>
+    (function() {
+      var apiBase = 'http://localhost:8080';
+      var currentUser = null;
+      var originalSlug = '';
+      var pendingSlug = '';
+
+      // Fetch current user
+      fetch(apiBase + '/api/v1/auth/me', { credentials: 'include' })
+        .then(function(res) {
+          if (!res.ok) throw new Error('Not authenticated');
+          return res.json();
+        })
+        .then(function(user) {
+          currentUser = user;
+          return fetch(apiBase + '/api/v1/users/me', { credentials: 'include' });
+        })
+        .then(function(res) {
+          if (!res.ok) throw new Error('Failed to load profile');
+          return res.json();
+        })
+        .then(function(profile) {
+          document.getElementById('loading').classList.add('hidden');
+          document.getElementById('settings-form').classList.remove('hidden');
+          populateForm(profile);
+        })
+        .catch(function(err) {
+          document.getElementById('loading').classList.add('hidden');
+          document.getElementById('error').textContent = err.message || 'Failed to load profile';
+          document.getElementById('error').classList.remove('hidden');
+        });
+
+      function populateForm(profile) {
+        document.getElementById('name').value = profile.name || '';
+        document.getElementById('email-display').value = profile.email || '';
+        document.getElementById('role-display').value = profile.role || '';
+
+        // Avatar
+        var preview = document.getElementById('avatar-preview');
+        if (profile.avatar_url) {
+          preview.innerHTML = '<img src="' + escapeHtml(profile.avatar_url) + '" alt="Avatar" class="h-20 w-20 rounded-full object-cover ring-2 ring-neutral-200" />';
+          document.getElementById('avatar-remove-btn').classList.remove('hidden');
+        } else {
+          preview.innerHTML = '<div class="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-bold text-neutral-500">' + (profile.name?.charAt(0)?.toUpperCase() || '?') + '</div>';
+          document.getElementById('avatar-remove-btn').classList.add('hidden');
+        }
+
+        // Agent/admin sections
+        if (profile.role === 'agent' || profile.role === 'admin') {
+          document.getElementById('agent-section').classList.remove('hidden');
+          document.getElementById('bio').value = profile.bio || '';
+
+          // Social links
+          var socials = profile.social_links || {};
+          document.getElementById('social-whatsapp').value = socials.whatsapp || '';
+          document.getElementById('social-linkedin').value = socials.linkedin || '';
+          document.getElementById('social-twitter').value = socials.twitter || '';
+          document.getElementById('social-facebook').value = socials.facebook || '';
+          document.getElementById('social-email').value = socials.email || '';
+
+          // Slug
+          originalSlug = profile.slug || '';
+          document.getElementById('slug').value = originalSlug;
+
+          // Profile link
+          if (originalSlug) {
+            document.getElementById('profile-link').href = '/agents/detail?slug=' + originalSlug;
+            document.getElementById('profile-link-container').classList.remove('hidden');
+          }
+        }
+      }
+
+      // Avatar upload
+      document.getElementById('avatar-upload-btn').addEventListener('click', function() {
+        document.getElementById('avatar-input').click();
+      });
+
+      document.getElementById('avatar-input').addEventListener('change', function(e) {
+        var file = e.target.files[0];
+        if (!file) return;
+
+        var formData = new FormData();
+        formData.append('avatar', file);
+
+        fetch(apiBase + '/api/v1/users/me/avatar', {
+          method: 'POST',
+          credentials: 'include',
+          body: formData,
+        }).then(function(res) {
+          if (!res.ok) return res.json().then(function(b) { throw new Error(b.error || 'Upload failed'); });
+          return res.json();
+        }).then(function(data) {
+          var preview = document.getElementById('avatar-preview');
+          preview.innerHTML = '<img src="' + escapeHtml(data.avatar_url) + '" alt="Avatar" class="h-20 w-20 rounded-full object-cover ring-2 ring-neutral-200" />';
+          document.getElementById('avatar-remove-btn').classList.remove('hidden');
+        }).catch(function(err) {
+          alert(err.message || 'Upload failed');
+        });
+      });
+
+      // Avatar remove
+      document.getElementById('avatar-remove-btn').addEventListener('click', function() {
+        fetch(apiBase + '/api/v1/users/me/avatar', {
+          method: 'DELETE',
+          credentials: 'include',
+        }).then(function(res) {
+          if (!res.ok) throw new Error('Failed to remove avatar');
+          var preview = document.getElementById('avatar-preview');
+          preview.innerHTML = '<div class="flex h-20 w-20 items-center justify-center rounded-full bg-neutral-200 text-2xl font-bold text-neutral-500">' + (document.getElementById('name').value?.charAt(0)?.toUpperCase() || '?') + '</div>';
+          document.getElementById('avatar-remove-btn').classList.add('hidden');
+        }).catch(function(err) {
+          alert(err.message || 'Failed to remove avatar');
+        });
+      });
+
+      // Form submit
+      document.getElementById('settings-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var newSlug = document.getElementById('slug').value.trim();
+
+        // Check if slug changed
+        if (newSlug !== originalSlug) {
+          pendingSlug = newSlug;
+          document.getElementById('slug-modal').classList.remove('hidden');
+          return;
+        }
+
+        saveProfile();
+      });
+
+      // Slug modal
+      document.getElementById('slug-modal-cancel').addEventListener('click', function() {
+        document.getElementById('slug-modal').classList.add('hidden');
+        document.getElementById('slug').value = originalSlug;
+        pendingSlug = '';
+      });
+
+      document.getElementById('slug-modal-confirm').addEventListener('click', function() {
+        document.getElementById('slug-modal').classList.add('hidden');
+        saveProfile();
+      });
+
+      function saveProfile() {
+        var saveBtn = document.getElementById('save-btn');
+        var statusEl = document.getElementById('save-status');
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+        statusEl.classList.add('hidden');
+
+        var body = {
+          name: document.getElementById('name').value.trim(),
+        };
+
+        // Agent/admin fields
+        if (document.getElementById('agent-section').classList.contains('hidden') === false) {
+          body.bio = document.getElementById('bio').value;
+          body.slug = document.getElementById('slug').value.trim();
+
+          var socials = {};
+          var whatsapp = document.getElementById('social-whatsapp').value.trim();
+          var linkedin = document.getElementById('social-linkedin').value.trim();
+          var twitter = document.getElementById('social-twitter').value.trim();
+          var facebook = document.getElementById('social-facebook').value.trim();
+          var email = document.getElementById('social-email').value.trim();
+          if (whatsapp) socials.whatsapp = whatsapp;
+          if (linkedin) socials.linkedin = linkedin;
+          if (twitter) socials.twitter = twitter;
+          if (facebook) socials.facebook = facebook;
+          if (email) socials.email = email;
+          body.social_links = Object.keys(socials).length > 0 ? socials : null;
+        }
+
+        fetch(apiBase + '/api/v1/users/me', {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }).then(function(res) {
+          if (!res.ok) return res.json().then(function(b) { throw new Error(b.error || 'Failed to save'); });
+          return res.json();
+        }).then(function(data) {
+          originalSlug = data.slug || '';
+          statusEl.textContent = '\u2713 Saved!';
+          statusEl.className = 'text-sm text-green-600';
+          statusEl.classList.remove('hidden');
+
+          // Update profile link
+          if (originalSlug) {
+            document.getElementById('profile-link').href = '/agents/detail?slug=' + originalSlug;
+            document.getElementById('profile-link-container').classList.remove('hidden');
+          }
+
+          setTimeout(function() { statusEl.classList.add('hidden'); }, 3000);
+        }).catch(function(err) {
+          statusEl.textContent = err.message || 'Failed to save';
+          statusEl.className = 'text-sm text-red-600';
+          statusEl.classList.remove('hidden');
+        }).finally(function() {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save changes';
+        });
+      }
+
+      function escapeHtml(s) {
+        var d = document.createElement('div');
+        d.appendChild(document.createTextNode(s || ''));
+        return d.innerHTML;
+      }
+    })();
+  </script>
+</Layout>

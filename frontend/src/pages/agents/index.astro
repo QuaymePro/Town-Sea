@@ -1,0 +1,174 @@
+---
+// SSR: fetch agent directory data server-side for SEO.
+export const prerender = false;
+
+import Layout from '../../layouts/Layout.astro';
+
+const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+const page = parseInt(Astro.url.searchParams.get('page') || '1', 10);
+const q = Astro.url.searchParams.get('q') || '';
+const limit = 24;
+const offset = (page - 1) * limit;
+
+let agents: any[] = [];
+let totalCount = 0;
+let errorMsg = '';
+
+try {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (q) params.set('q', q);
+  const res = await fetch(`${apiBase}/api/v1/agents?${params}`);
+  if (res.ok) {
+    const data = await res.json();
+    agents = data.agents || [];
+    totalCount = data.total || 0;
+  } else {
+    errorMsg = `Failed to load agents (${res.status})`;
+  }
+} catch {
+  errorMsg = 'Could not connect to server.';
+}
+
+const totalPages = Math.ceil(totalCount / limit);
+
+// OG + JSON-LD
+const pageUrl = `${Astro.url.origin}/agents`;
+const ogTitle = 'Browse Agents — Town&Sea';
+const ogDesc = 'Find luxury real estate agents on the French Riviera. Browse our team of experienced professionals.';
+const ogImg = `${Astro.url.origin}/og-default.png`;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Town&Sea Real Estate Agents',
+  description: ogDesc,
+  url: pageUrl,
+  itemListElement: agents.map((a, i) => ({
+    '@type': 'ListItem',
+    position: offset + i + 1,
+    item: {
+      '@type': 'RealEstateAgent',
+      name: a.name,
+      url: `${Astro.url.origin}/agents/detail?slug=${a.slug}`,
+      description: a.bio || undefined,
+      image: a.avatar_url || undefined,
+    },
+  })),
+};
+
+// Milestone badge helper
+function getMilestone(createdAt: string): string {
+  const created = new Date(createdAt);
+  const now = new Date();
+  const years = Math.floor((now.getTime() - created.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+  if (years >= 15) return '★ 15+';
+  if (years >= 10) return '★ 10+';
+  if (years >= 5) return '★ 5+';
+  return '';
+}
+---
+
+<Layout
+  title={ogTitle}
+  description={ogDesc}
+  ogImage={ogImg}
+  ogUrl={pageUrl}
+  ogType="website"
+  canonical={pageUrl}
+  jsonLd={jsonLd}
+>
+  <main class="min-h-screen bg-neutral-50 px-4 py-10">
+    <div class="mx-auto max-w-6xl">
+      <div class="flex items-end justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-neutral-900">Our Agents</h1>
+          <p class="mt-1 text-sm text-neutral-500">Meet the Team</p>
+        </div>
+        {/* Search */}
+        <form method="get" class="flex gap-2">
+          <input
+            type="text"
+            name="q"
+            value={q}
+            placeholder="Search agents..."
+            class="w-48 rounded-lg border border-neutral-300 px-3 py-2 text-sm focus:border-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-500"
+          />
+          <button type="submit" class="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">
+            Search
+          </button>
+          {q && (
+            <a href="/agents" class="rounded-lg border border-neutral-300 px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50">
+              Clear
+            </a>
+          )}
+        </form>
+      </div>
+
+      <p id="error" class:list={['mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700', { hidden: !errorMsg }]}>{errorMsg}</p>
+
+      {/* Agent grid */}
+      {agents.length > 0 ? (
+        <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {agents.map((agent) => {
+            const milestone = getMilestone(agent.created_at);
+            return (
+              <a
+                href={`/agents/detail?slug=${agent.slug}`}
+                class="block rounded-2xl bg-white p-4 shadow-sm ring-1 ring-neutral-200 hover:shadow-md transition-shadow"
+              >
+                <div class="flex items-center gap-3">
+                  {agent.avatar_url ? (
+                    <img src={agent.avatar_url} alt={agent.name} class="h-12 w-12 rounded-full object-cover ring-1 ring-neutral-200" />
+                  ) : (
+                    <div class="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-200 text-lg font-bold text-neutral-500">
+                      {agent.name?.charAt(0)?.toUpperCase() || '?'}
+                    </div>
+                  )}
+                  <div class="flex-1 min-w-0">
+                    <h2 class="font-semibold text-neutral-900 truncate">{agent.name}</h2>
+                    {milestone && (
+                      <span class="inline-flex items-center text-xs font-medium text-amber-600">{milestone}</span>
+                    )}
+                  </div>
+                </div>
+                <div class="mt-3 flex items-center justify-between text-sm text-neutral-500">
+                  <span>{agent.listing_count} listing{agent.listing_count !== 1 ? 's' : ''}</span>
+                  <span class="text-neutral-400 hover:text-neutral-600">View profile →</span>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      ) : (
+        <div class="mt-12 text-center">
+          <p class="text-neutral-500">{q ? 'No agents found matching your search.' : 'No agents with published listings yet.'}</p>
+        </div>
+      )}
+
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div class="mt-8 flex items-center justify-center gap-2">
+          {page > 1 && (
+            <a
+              href={`/agents?page=${page - 1}${q ? '&q=' + encodeURIComponent(q) : ''}`}
+              class="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              ← Previous
+            </a>
+          )}
+          <span class="text-sm text-neutral-500">
+            Page {page} of {totalPages}
+          </span>
+          {page < totalPages && (
+            <a
+              href={`/agents?page=${page + 1}${q ? '&q=' + encodeURIComponent(q) : ''}`}
+              class="rounded-lg border border-neutral-300 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50"
+            >
+              Next →
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  </main>
+</Layout>
