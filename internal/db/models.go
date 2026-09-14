@@ -128,6 +128,14 @@ type Session struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// Stage-12B: maps old agent slugs to current user for 301 redirects. Expires after SLUG_REDIRECT_DAYS.
+type SlugRedirect struct {
+	OldSlug   string    `json:"old_slug"`
+	UserID    uuid.UUID `json:"user_id"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
 // Stage-01: application users with single-role RBAC (admin/agent/client).
 type User struct {
 	ID    uuid.UUID `json:"id"`
@@ -145,4 +153,6 @@ type User struct {
 	Bio sql.NullString `json:"bio"`
 	// Stage-12A: JSON object with optional keys: whatsapp, twitter, linkedin, facebook, instagram.
 	SocialLinks pqtype.NullRawMessage `json:"social_links"`
+	// Stage-12B: public URL of user avatar image.
+	AvatarUrl sql.NullString `json:"avatar_url"`
 }

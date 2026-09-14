@@ -14,6 +14,21 @@ import (
 	"github.com/sqlc-dev/pqtype"
 )
 
+const countAgentsDirectory = `-- name: CountAgentsDirectory :one
+SELECT COUNT(DISTINCT u.id)::int AS count
+FROM users u
+INNER JOIN properties p ON p.agent_id = u.id AND p.status = 'published'
+WHERE u.role IN ('agent', 'admin') AND u.deactivated_at IS NULL
+  AND ($1::text = '' OR u.name ILIKE '%' || $1 || '%')
+`
+
+func (q *Queries) CountAgentsDirectory(ctx context.Context, dollar_1 string) (int32, error) {
+	row := q.db.QueryRowContext(ctx, countAgentsDirectory, dollar_1)
+	var count int32
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countPublishedByAgent = `-- name: CountPublishedByAgent :one
 SELECT COUNT(*)::int AS count
 FROM properties
@@ -28,7 +43,7 @@ func (q *Queries) CountPublishedByAgent(ctx context.Context, agentID uuid.UUID) 
 }
 
 const getAgentByID = `-- name: GetAgentByID :one
-SELECT id, name, slug, bio, social_links, created_at
+SELECT id, name, slug, bio, social_links, created_at, avatar_url
 FROM users
 WHERE id = $1 AND role IN ('agent', 'admin') AND deactivated_at IS NULL
 LIMIT 1
@@ -41,6 +56,7 @@ type GetAgentByIDRow struct {
 	Bio         sql.NullString        `json:"bio"`
 	SocialLinks pqtype.NullRawMessage `json:"social_links"`
 	CreatedAt   time.Time             `json:"created_at"`
+	AvatarUrl   sql.NullString        `json:"avatar_url"`
 }
 
 func (q *Queries) GetAgentByID(ctx context.Context, id uuid.UUID) (GetAgentByIDRow, error) {
@@ -53,13 +69,14 @@ func (q *Queries) GetAgentByID(ctx context.Context, id uuid.UUID) (GetAgentByIDR
 		&i.Bio,
 		&i.SocialLinks,
 		&i.CreatedAt,
+		&i.AvatarUrl,
 	)
 	return i, err
 }
 
 const getAgentBySlug = `-- name: GetAgentBySlug :one
 
-SELECT id, name, slug, bio, social_links, created_at
+SELECT id, name, slug, bio, social_links, created_at, avatar_url
 FROM users
 WHERE slug = $1 AND role IN ('agent', 'admin') AND deactivated_at IS NULL
 LIMIT 1
@@ -72,6 +89,7 @@ type GetAgentBySlugRow struct {
 	Bio         sql.NullString        `json:"bio"`
 	SocialLinks pqtype.NullRawMessage `json:"social_links"`
 	CreatedAt   time.Time             `json:"created_at"`
+	AvatarUrl   sql.NullString        `json:"avatar_url"`
 }
 
 // Stage-12A: public agent profile queries. No auth required.
@@ -85,8 +103,70 @@ func (q *Queries) GetAgentBySlug(ctx context.Context, slug sql.NullString) (GetA
 		&i.Bio,
 		&i.SocialLinks,
 		&i.CreatedAt,
+		&i.AvatarUrl,
 	)
 	return i, err
+}
+
+const listAgentsDirectory = `-- name: ListAgentsDirectory :many
+
+SELECT u.id, u.name, u.slug, u.bio, u.avatar_url, u.created_at,
+       COUNT(p.id)::int AS listing_count
+FROM users u
+INNER JOIN properties p ON p.agent_id = u.id AND p.status = 'published'
+WHERE u.role IN ('agent', 'admin') AND u.deactivated_at IS NULL
+  AND ($1::text = '' OR u.name ILIKE '%' || $1 || '%')
+GROUP BY u.id, u.name, u.slug, u.bio, u.avatar_url, u.created_at
+ORDER BY u.name ASC
+LIMIT $2 OFFSET $3
+`
+
+type ListAgentsDirectoryParams struct {
+	Column1 string `json:"column_1"`
+	Limit   int32  `json:"limit"`
+	Offset  int32  `json:"offset"`
+}
+
+type ListAgentsDirectoryRow struct {
+	ID           uuid.UUID      `json:"id"`
+	Name         string         `json:"name"`
+	Slug         sql.NullString `json:"slug"`
+	Bio          sql.NullString `json:"bio"`
+	AvatarUrl    sql.NullString `json:"avatar_url"`
+	CreatedAt    time.Time      `json:"created_at"`
+	ListingCount int32          `json:"listing_count"`
+}
+
+// Stage-12B: agent directory — agents with at least one published listing.
+func (q *Queries) ListAgentsDirectory(ctx context.Context, arg ListAgentsDirectoryParams) ([]ListAgentsDirectoryRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentsDirectory, arg.Column1, arg.Limit, arg.Offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgentsDirectoryRow{}
+	for rows.Next() {
+		var i ListAgentsDirectoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Bio,
+			&i.AvatarUrl,
+			&i.CreatedAt,
+			&i.ListingCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPublishedByAgent = `-- name: ListPublishedByAgent :many
@@ -163,18 +243,4 @@ func (q *Queries) SlugExists(ctx context.Context, slug sql.NullString) (bool, er
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
-}
-
-const updateUserSlug = `-- name: UpdateUserSlug :exec
-UPDATE users SET slug = $2 WHERE id = $1
-`
-
-type UpdateUserSlugParams struct {
-	ID   uuid.UUID      `json:"id"`
-	Slug sql.NullString `json:"slug"`
-}
-
-func (q *Queries) UpdateUserSlug(ctx context.Context, arg UpdateUserSlugParams) error {
-	_, err := q.db.ExecContext(ctx, updateUserSlug, arg.ID, arg.Slug)
-	return err
 }

@@ -7,14 +7,26 @@ package db
 
 import (
 	"context"
+	"database/sql"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/sqlc-dev/pqtype"
 )
+
+const cleanupExpiredRedirects = `-- name: CleanupExpiredRedirects :exec
+DELETE FROM slug_redirects WHERE expires_at < NOW()
+`
+
+func (q *Queries) CleanupExpiredRedirects(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, cleanupExpiredRedirects)
+	return err
+}
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (id, email, password_hash, role, name)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING id, email, password_hash, role, name, created_at, updated_at, deactivated_at, slug, bio, social_links
+RETURNING id, email, password_hash, role, name, created_at, updated_at, deactivated_at, slug, bio, social_links, avatar_url
 `
 
 type CreateUserParams struct {
@@ -46,12 +58,40 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Slug,
 		&i.Bio,
 		&i.SocialLinks,
+		&i.AvatarUrl,
+	)
+	return i, err
+}
+
+const deleteSlugRedirect = `-- name: DeleteSlugRedirect :exec
+DELETE FROM slug_redirects WHERE old_slug = $1
+`
+
+func (q *Queries) DeleteSlugRedirect(ctx context.Context, oldSlug string) error {
+	_, err := q.db.ExecContext(ctx, deleteSlugRedirect, oldSlug)
+	return err
+}
+
+const getSlugRedirect = `-- name: GetSlugRedirect :one
+SELECT old_slug, user_id, created_at, expires_at
+FROM slug_redirects
+WHERE old_slug = $1
+`
+
+func (q *Queries) GetSlugRedirect(ctx context.Context, oldSlug string) (SlugRedirect, error) {
+	row := q.db.QueryRowContext(ctx, getSlugRedirect, oldSlug)
+	var i SlugRedirect
+	err := row.Scan(
+		&i.OldSlug,
+		&i.UserID,
+		&i.CreatedAt,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, password_hash, role, name, created_at, updated_at, deactivated_at, slug, bio, social_links
+SELECT id, email, password_hash, role, name, created_at, updated_at, deactivated_at, slug, bio, social_links, avatar_url
 FROM users
 WHERE lower(email) = lower($1)
 LIMIT 1
@@ -72,12 +112,13 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 		&i.Slug,
 		&i.Bio,
 		&i.SocialLinks,
+		&i.AvatarUrl,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, email, password_hash, role, name, created_at, updated_at, deactivated_at, slug, bio, social_links
+SELECT id, email, password_hash, role, name, created_at, updated_at, deactivated_at, slug, bio, social_links, avatar_url
 FROM users
 WHERE id = $1
 LIMIT 1
@@ -98,6 +139,76 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Slug,
 		&i.Bio,
 		&i.SocialLinks,
+		&i.AvatarUrl,
 	)
 	return i, err
+}
+
+const insertSlugRedirect = `-- name: InsertSlugRedirect :exec
+INSERT INTO slug_redirects (old_slug, user_id, expires_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (old_slug) DO UPDATE
+SET user_id = EXCLUDED.user_id, expires_at = EXCLUDED.expires_at, created_at = NOW()
+`
+
+type InsertSlugRedirectParams struct {
+	OldSlug   string    `json:"old_slug"`
+	UserID    uuid.UUID `json:"user_id"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func (q *Queries) InsertSlugRedirect(ctx context.Context, arg InsertSlugRedirectParams) error {
+	_, err := q.db.ExecContext(ctx, insertSlugRedirect, arg.OldSlug, arg.UserID, arg.ExpiresAt)
+	return err
+}
+
+const updateUserAvatar = `-- name: UpdateUserAvatar :exec
+UPDATE users SET avatar_url = $2, updated_at = NOW() WHERE id = $1
+`
+
+type UpdateUserAvatarParams struct {
+	ID        uuid.UUID      `json:"id"`
+	AvatarUrl sql.NullString `json:"avatar_url"`
+}
+
+func (q *Queries) UpdateUserAvatar(ctx context.Context, arg UpdateUserAvatarParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserAvatar, arg.ID, arg.AvatarUrl)
+	return err
+}
+
+const updateUserProfile = `-- name: UpdateUserProfile :exec
+UPDATE users
+SET name = $2, bio = $3, social_links = $4, updated_at = NOW()
+WHERE id = $1
+`
+
+type UpdateUserProfileParams struct {
+	ID          uuid.UUID             `json:"id"`
+	Name        string                `json:"name"`
+	Bio         sql.NullString        `json:"bio"`
+	SocialLinks pqtype.NullRawMessage `json:"social_links"`
+}
+
+func (q *Queries) UpdateUserProfile(ctx context.Context, arg UpdateUserProfileParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserProfile,
+		arg.ID,
+		arg.Name,
+		arg.Bio,
+		arg.SocialLinks,
+	)
+	return err
+}
+
+const updateUserSlug = `-- name: UpdateUserSlug :exec
+UPDATE users SET slug = $2, updated_at = NOW() WHERE id = $1
+`
+
+type UpdateUserSlugParams struct {
+	ID   uuid.UUID      `json:"id"`
+	Slug sql.NullString `json:"slug"`
+}
+
+func (q *Queries) UpdateUserSlug(ctx context.Context, arg UpdateUserSlugParams) error {
+	_, err := q.db.ExecContext(ctx, updateUserSlug, arg.ID, arg.Slug)
+	return err
 }
