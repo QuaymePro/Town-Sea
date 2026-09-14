@@ -11,7 +11,7 @@ test('settings page loads for authenticated user', async ({ page }) => {
 
   // Navigate to settings
   await page.goto('/dashboard/settings');
-  await expect(page.locator('h1')).toContainText('Account Settings');
+  await expect(page.getByRole('heading', { name: 'Account Settings' })).toBeVisible();
   await expect(page.locator('#settings-form')).toBeVisible({ timeout: 10000 });
 
   // Verify basic fields

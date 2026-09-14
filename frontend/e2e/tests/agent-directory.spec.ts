@@ -5,7 +5,7 @@ test('agent directory page loads and shows agents', async ({ page }) => {
   await page.goto('/agents', { waitUntil: 'domcontentloaded' });
 
   // Verify page loads
-  await expect(page.locator('h1')).toContainText('Our Agents');
+  await expect(page.getByRole('heading', { name: 'Our Agents' })).toBeVisible();
 
   // Verify search form exists
   await expect(page.locator('input[name="q"]')).toBeVisible();
@@ -47,5 +47,5 @@ test('agent directory pagination works', async ({ page }) => {
   await page.goto('/agents?page=1', { waitUntil: 'domcontentloaded' });
 
   // Verify page loads
-  await expect(page.locator('h1')).toContainText('Our Agents');
+  await expect(page.getByRole('heading', { name: 'Our Agents' })).toBeVisible();
 });

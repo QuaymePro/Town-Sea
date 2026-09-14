@@ -307,9 +307,21 @@ func (h *Handler) DeleteAvatar(c echo.Context) error {
 // --- Helpers ---
 
 // authUserID extracts the user ID from the request context (set by auth middleware).
+// SessionMiddleware stores user_id as string; also handles uuid.UUID for test contexts.
 func authUserID(c echo.Context) uuid.UUID {
-	if id, ok := c.Get("user_id").(uuid.UUID); ok {
+	v := c.Get("user_id")
+	if v == nil {
+		return uuid.Nil
+	}
+	switch id := v.(type) {
+	case uuid.UUID:
 		return id
+	case string:
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return uuid.Nil
+		}
+		return parsed
 	}
 	return uuid.Nil
 }
