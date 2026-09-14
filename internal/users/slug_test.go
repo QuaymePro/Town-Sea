@@ -114,6 +114,32 @@ func TestNullSlugFromName(t *testing.T) {
 	}
 }
 
+func TestValidateSlug(t *testing.T) {
+	tests := []struct {
+		slug    string
+		wantErr bool
+	}{
+		{"alice", false},
+		{"agent-one", false},
+		{"monaco-homes-123", false},
+		{"ab", true},          // too short
+		{"a" + string(make([]byte, 65)), true}, // too long
+		{"Admin", true},       // uppercase
+		{"agent one", true},   // space
+		{"admin", true},       // reserved
+		{"settings", true},    // reserved
+		{"profile", true},     // reserved
+	}
+	for _, tc := range tests {
+		t.Run(tc.slug, func(t *testing.T) {
+			err := ValidateSlug(tc.slug)
+			if (err != nil) != tc.wantErr {
+				t.Errorf("ValidateSlug(%q) error = %v, wantErr = %v", tc.slug, err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // --- Integration tests (require TEST_DATABASE_URL) ---
 
 func TestSlugIntegration(t *testing.T) {
