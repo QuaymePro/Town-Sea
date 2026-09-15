@@ -61,4 +61,9 @@ npx playwright install chromium
 - `PLAYWRIGHT_BASE_URL` (default `http://localhost:4321`) — frontend under test.
 - `PLAYWRIGHT_API_URL` (default `http://localhost:8080`) — backend API for test setup.
 - Both servers must be running; seed must be applied (`go run ./scripts/seed.go`).
+- Start backend with login rate limiting disabled for E2E:
+  ```bash
+  RATE_LIMIT_LOGIN_PER_MIN=0 go run ./cmd/server
+  ```
+  This prevents flaky E2E runs (14 tests > 10/min default limit).
 - Full guide: `frontend/e2e/README.md`. Standing rule: `AGENT_WORKFLOW.md`.

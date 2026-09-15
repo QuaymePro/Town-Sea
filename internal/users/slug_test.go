@@ -122,13 +122,13 @@ func TestValidateSlug(t *testing.T) {
 		{"alice", false},
 		{"agent-one", false},
 		{"monaco-homes-123", false},
-		{"ab", true},          // too short
+		{"ab", true},                           // too short
 		{"a" + string(make([]byte, 65)), true}, // too long
-		{"Admin", true},       // uppercase
-		{"agent one", true},   // space
-		{"admin", true},       // reserved
-		{"settings", true},    // reserved
-		{"profile", true},     // reserved
+		{"Admin", true},                        // uppercase
+		{"agent one", true},                    // space
+		{"admin", true},                        // reserved
+		{"settings", true},                     // reserved
+		{"profile", true},                      // reserved
 	}
 	for _, tc := range tests {
 		t.Run(tc.slug, func(t *testing.T) {

@@ -67,12 +67,12 @@ type agentListingResponse struct {
 }
 
 type agentDirectoryItem struct {
-	ID           string  `json:"id"`
-	Name         string  `json:"name"`
-	Slug         string  `json:"slug,omitempty"`
-	Bio          string  `json:"bio,omitempty"`
-	AvatarURL    string  `json:"avatar_url,omitempty"`
-	ListingCount int32   `json:"listing_count"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Slug         string `json:"slug,omitempty"`
+	Bio          string `json:"bio,omitempty"`
+	AvatarURL    string `json:"avatar_url,omitempty"`
+	ListingCount int32  `json:"listing_count"`
 }
 
 // GetAgentProfile GET /api/v1/agents/by-slug/:slug — public

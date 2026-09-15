@@ -56,6 +56,11 @@ type Config struct {
 
 	// Stage-12B: number of days old agent slugs redirect to current slug.
 	SlugRedirectDays int
+
+	// Rate limiting: login attempts per minute per IP. Set to 0 to
+	// disable (E2E / test mode). Register and submit limits are
+	// always enforced.
+	LoginRateLimit int
 }
 
 // Load reads configuration from environment variables.
@@ -83,6 +88,8 @@ func Load() (*Config, error) {
 		AlertInterval: getEnvDuration("ALERT_INTERVAL", 15*time.Minute),
 
 		SlugRedirectDays: getEnvInt("SLUG_REDIRECT_DAYS", 30),
+
+		LoginRateLimit: getEnvInt("RATE_LIMIT_LOGIN_PER_MIN", 10),
 	}
 
 	if cfg.DatabaseURL == "" {

@@ -7,8 +7,11 @@ every frontend stage adds specs here (see `AGENT_WORKFLOW.md`).
 
 1. **Seed applied**: `go run ./scripts/seed.go` (provides
    `admin@townsea.com / townandseaAD`, used for agent provisioning).
-2. **Backend running** on `:8080` (`go run ./cmd/server` — `.env`
-   auto-loads, no manual exports).
+2. **Backend running** on `:8080` with login rate limiting disabled:
+   ```bash
+   RATE_LIMIT_LOGIN_PER_MIN=0 go run ./cmd/server
+   ```
+   The E2E suite has 14+ login calls which exceed the default 10/min limit.
 3. **Frontend running** on `:4321` (`npm run dev` or `npm run preview`).
    Servers are deliberately NOT auto-started (matches local workflow;
    keeps CI wiring explicit).

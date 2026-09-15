@@ -1,5 +1,6 @@
 ---
 import Layout from '../../layouts/Layout.astro';
+const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
 ---
 
 <Layout title="Settings — Town&Sea">
@@ -144,9 +145,8 @@ import Layout from '../../layouts/Layout.astro';
     </div>
   </div>
 
-  <script is:inline>
+  <script is:inline define:vars={{ apiBase }}>
     (function() {
-      var apiBase = 'http://localhost:8080';
       var currentUser = null;
       var originalSlug = '';
       var pendingSlug = '';
