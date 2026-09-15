@@ -1,12 +1,11 @@
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
-/* global process*/
 
 export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    ignores: ['dist/', '.astro/', 'node_modules/'],
+    ignores: ['dist/', '.astro/', 'node_modules/', 'playwright-report/', 'test-results/'],
   },
   {
     rules: {

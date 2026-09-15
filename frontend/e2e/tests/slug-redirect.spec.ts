@@ -1,7 +1,7 @@
 import { test, expect, request as newRequest } from '@playwright/test';
 import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD } from '../helpers/auth';
 
-test('slug change creates redirect from old URL', async ({ page }) => {
+test('slug change creates redirect from old URL', async () => {
   // Create test agent via admin
   const tag = Date.now().toString(36);
   const email = `e2e-redirect-${tag}@example.com`;
@@ -53,7 +53,7 @@ test('slug change creates redirect from old URL', async ({ page }) => {
   }
 });
 
-test('reserved slugs are rejected', async ({ page }) => {
+test('reserved slugs are rejected', async () => {
   // Create test agent via admin
   const tag = Date.now().toString(36);
   const email = `e2e-reserved-${tag}@example.com`;
@@ -89,7 +89,7 @@ test('reserved slugs are rejected', async ({ page }) => {
   }
 });
 
-test('slug validation rejects invalid formats', async ({ page }) => {
+test('slug validation rejects invalid formats', async () => {
   // Create test agent via admin
   const tag = Date.now().toString(36);
   const email = `e2e-validation-${tag}@example.com`;

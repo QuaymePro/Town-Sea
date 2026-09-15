@@ -18,7 +18,7 @@ test('agent profile shows avatar placeholder and milestone badge', async ({ page
         role: 'agent',
       },
     });
-    const agent = await created.json();
+    await created.json(); // discard — we only need the side effect (agent creation)
 
     // Create a published property as the admin — admin's agent_id is used, not the new agent's.
     // We need to find the agent by constructing slug from the name (same rules as GenerateSlug).
