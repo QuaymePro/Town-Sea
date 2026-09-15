@@ -44,3 +44,13 @@ browser UI is no longer acceptable.
 Dev DB safety: E2E tests must clean up test data they create, or use
 uniquely-named entities to avoid polluting the dev DB. Any E2E-only
 backend changes must run against `TEST_DATABASE_URL`.
+
+## Confirm push before reporting STAGE COMPLETE (standing rule)
+
+Before reporting "stage complete", always run:
+
+    git log origin/main..HEAD
+
+If the output is non-empty, **push immediately** and re-run to
+confirm empty. This has bitten us multiple times (commits landed
+locally but never pushed, causing drift between local and remote).
