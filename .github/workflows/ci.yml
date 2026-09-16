@@ -169,6 +169,8 @@ jobs:
           done
 
       - name: Seed database
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/townandsea_test?sslmode=disable
         run: go run ./scripts/seed.go
 
       - name: Install frontend dependencies
