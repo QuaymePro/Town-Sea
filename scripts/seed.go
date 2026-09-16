@@ -179,7 +179,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 		propertyType string
 		bedrooms     int
 		bathrooms    int
-		area         int
+		areaValue    int64
 		address      string
 		city         string
 		region       string
@@ -199,7 +199,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "house",
 			bedrooms:     4,
 			bathrooms:    3,
-			area:         450,
+			areaValue:    450,
 			address:      "1 Ocean Drive",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -219,7 +219,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "apartment",
 			bedrooms:     2,
 			bathrooms:    2,
-			area:         120,
+			areaValue:    120,
 			address:      "45 Ahmadu Bello Way",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -239,7 +239,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "house",
 			bedrooms:     3,
 			bathrooms:    2,
-			area:         200,
+			areaValue:    200,
 			address:      "12 Bode Thomas Street",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -259,7 +259,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "apartment",
 			bedrooms:     3,
 			bathrooms:    3,
-			area:         180,
+			areaValue:    180,
 			address:      "8 Awolowo Road",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -279,7 +279,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "apartment",
 			bedrooms:     1,
 			bathrooms:    1,
-			area:         45,
+			areaValue:    45,
 			address:      "22 Herbert Macaulay Road",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -299,7 +299,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "house",
 			bedrooms:     5,
 			bathrooms:    4,
-			area:         550,
+			areaValue:    550,
 			address:      "3 Admiralty Way",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -319,7 +319,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "apartment",
 			bedrooms:     2,
 			bathrooms:    1,
-			area:         70,
+			areaValue:    70,
 			address:      "15 Oshodi Road",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -339,7 +339,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			propertyType: "apartment",
 			bedrooms:     3,
 			bathrooms:    3,
-			area:         160,
+			areaValue:    160,
 			address:      "10 Oluwole Close",
 			city:         "Lagos",
 			region:       "Lagos",
@@ -358,16 +358,16 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 		_, err := db.ExecContext(ctx, `
 			INSERT INTO properties (
 				id, agent_id, title, description, price_amount, price_currency,
-				listing_type, status, property_type, bedrooms, bathrooms, area_value,
+				listing_type, status, property_type, bedrooms, bathrooms, area_value, area_unit,
 				address_line, city, region, country, postal_code,
 				latitude, longitude, location, features, created_at, updated_at
 			)
 			VALUES (
 				gen_random_uuid(),
 				$1, $2, $3, $4, $5,
-				$6, $7, $8, $9, $10, $11,
-				$12, $13, $14, $15, $16,
-				$17, $18, ST_GeomFromText($19, 4326), $20,
+				$6, $7, $8, $9, $10, $11, $12,
+				$13, $14, $15, $16, $17,
+				$18, $19, ST_GeomFromText($20, 4326), $21,
 				NOW(), NOW()
 			)
 		`,
@@ -381,7 +381,8 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 			p.propertyType,
 			p.bedrooms,
 			p.bathrooms,
-			p.area,
+			p.areaValue,
+			"sqm",
 			p.address,
 			p.city,
 			p.region,

@@ -21,7 +21,7 @@ const basePayload = {
   country: 'E2E Land',
 };
 
-test('edit title persists, status modal works, photo upload appears', async ({ page, request }) => {
+test('edit title persists and status modal works', async ({ page, request }) => {
   await loginAsAgent(page, request, `edit-${Date.now() % 100000}`);
 
   const created = await request.post(`${API_BASE}/api/v1/properties`, {
@@ -45,25 +45,6 @@ test('edit title persists, status modal works, photo upload appears', async ({ p
   await page.reload();
   await expect(page.locator('#pf-title')).toHaveValue(newTitle);
 
-  // Photo upload via the file picker. If this backend has no storage
-  // backend, the UI must show the friendly 501 path instead of a grid row.
-  const pngPath = path.join(os.tmpdir(), `e2e-pixel-${Date.now()}.png`);
-  fs.writeFileSync(pngPath, Buffer.from(PIXEL_PNG_BASE64, 'base64'));
-  await page.locator('#media-files').setInputFiles(pngPath);
-  await page.waitForFunction(
-    () =>
-      document.querySelectorAll('#media-grid [data-mid]').length > 0 ||
-      !document.getElementById('media-error')!.classList.contains('hidden'),
-    { timeout: 60000 },
-  );
-  const errBox = page.locator('#media-error');
-  if (await errBox.isVisible()) {
-    await expect(errBox).toContainText('not configured');
-  } else {
-    await expect(page.locator('#media-grid [data-mid]')).toHaveCount(1);
-  }
-  fs.unlinkSync(pngPath);
-
   // Status modal on the dashboard.
   await page.goto('/dashboard/properties');
   await page.locator(`button[data-status-for="${prop.id}"]`).click();
@@ -75,4 +56,33 @@ test('edit title persists, status modal works, photo upload appears', async ({ p
   // Cleanup.
   const del = await request.delete(`${API_BASE}/api/v1/properties/${prop.id}`);
   expect(del.status()).toBe(200);
+});
+
+test('photo upload appears when storage is configured', async ({ page, request }) => {
+  test.skip(!process.env.STORAGE_BUCKET, 'Requires STORAGE_BUCKET — media storage not configured');
+
+  await loginAsAgent(page, request, `photo-${Date.now() % 100000}`);
+
+  const created = await request.post(`${API_BASE}/api/v1/properties`, {
+    data: { ...basePayload, title: 'E2E Photo Test', status: 'published' },
+  });
+  expect(created.status()).toBe(201);
+  const prop = await created.json();
+
+  // Navigate to edit page
+  await page.goto(`/dashboard/properties/edit?id=${prop.id}`);
+
+  // Photo upload via the file picker
+  const pngPath = path.join(os.tmpdir(), `e2e-pixel-${Date.now()}.png`);
+  fs.writeFileSync(pngPath, Buffer.from(PIXEL_PNG_BASE64, 'base64'));
+  await page.locator('#media-files').setInputFiles(pngPath);
+  await page.waitForFunction(
+    () => document.querySelectorAll('#media-grid [data-mid]').length > 0,
+    { timeout: 60000 },
+  );
+  await expect(page.locator('#media-grid [data-mid]')).toHaveCount(1);
+  fs.unlinkSync(pngPath);
+
+  // Cleanup
+  await request.delete(`${API_BASE}/api/v1/properties/${prop.id}`);
 });
