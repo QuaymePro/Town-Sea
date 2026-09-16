@@ -358,7 +358,7 @@ func seedPropertiesFunc(ctx context.Context, db *sql.DB, force bool) error {
 		_, err := db.ExecContext(ctx, `
 			INSERT INTO properties (
 				id, agent_id, title, description, price_amount, price_currency,
-				listing_type, status, property_type, bedrooms, bathrooms, area,
+				listing_type, status, property_type, bedrooms, bathrooms, area_value,
 				address_line, city, region, country, postal_code,
 				latitude, longitude, location, features, created_at, updated_at
 			)
