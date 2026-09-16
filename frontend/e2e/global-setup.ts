@@ -29,6 +29,22 @@ export default async function globalSetup() {
       console.log(`global-setup: test agent ${created.status() === 201 ? 'created' : 'exists'} (${agentEmail})`);
     }
 
+    // Clean up leftover E2E test users (except admin and the profile agent we just ensured).
+    const usersRes = await ctx.get(`${API_BASE}/api/v1/admin/users?limit=1000`);
+    if (usersRes.status() === 200) {
+      const { users } = await usersRes.json();
+      let deletedUsers = 0;
+      for (const u of users ?? []) {
+        if (u.email?.startsWith('e2e-') && u.email !== agentEmail && u.email !== ADMIN_EMAIL) {
+          const del = await ctx.delete(`${API_BASE}/api/v1/admin/users/${u.id}`);
+          if (del.status() === 200) deletedUsers++;
+        }
+      }
+      if (deletedUsers > 0) {
+        console.log(`global-setup: cleaned ${deletedUsers} leftover E2E users`);
+      }
+    }
+
     // Admin can see ALL properties (not just their own).
     const list = await ctx.get(`${API_BASE}/api/v1/properties?limit=500`);
     if (list.status() !== 200) {

@@ -34,7 +34,9 @@ npm run e2e           # full suite, chromium (default project)
 npm run e2e:headed    # watch it drive a real browser window
 npm run e2e:ui        # interactive Playwright UI
 npm run e2e:report    # open the last HTML report
-npx playwright test -c e2e/playwright.config.ts --project=mobile-chrome  # opt-in mobile
+# Mobile testing deferred — mobile-chrome project is commented out
+# in playwright.config.ts. To re-enable, uncomment the project block
+# and run: npx playwright test -c e2e/playwright.config.ts --project=mobile-chrome
 PLAYWRIGHT_BASE_URL=http://localhost:4321 npm run e2e   # override frontend URL
 PLAYWRIGHT_API_URL=http://localhost:8080 npm run e2e    # override backend URL
 ```
@@ -56,7 +58,7 @@ PLAYWRIGHT_API_URL=http://localhost:8080 npm run e2e    # override backend URL
 
 ```
 e2e/
-  playwright.config.ts   # chromium default, mobile opt-in, no auto-start
+  playwright.config.ts   # chromium default, mobile disabled, no auto-start
   helpers/auth.ts        # UI login, admin/agent provisioning, logout
   tests/search.spec.ts        # Stage-09
   tests/property-edit.spec.ts # Stage-11A
@@ -65,7 +67,8 @@ e2e/
 
 ## CI
 
-CI E2E is a documented follow-up (see deferred note in the setup
-commit): wiring backend+frontend+seed+playwright into
-`.github/workflows/ci.yml` was judged too risky to land blind on
-this box. Local E2E is the primary path until then.
+E2E runs in CI via the `e2e` job in `.github/workflows/ci.yml`. It spins up
+Postgres, runs migrations, starts the backend (with login rate-limiting
+disabled), seeds the database, starts the frontend dev server, and runs
+Playwright against Chromium. The Playwright HTML report is uploaded as an
+artifact on failure.

@@ -132,6 +132,7 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		admin.PATCH("/users/:id/role", adminH.ChangeUserRole)
 		admin.POST("/users/:id/deactivate", adminH.DeactivateUser)
 		admin.POST("/users/:id/reactivate", adminH.ReactivateUser)
+		admin.DELETE("/users/:id", adminH.DeleteUser)
 		// Stage-11C: agent directory (admin-only, lives under /agents not /admin/agents).
 		adminH.SetConfig(cfg)
 		admin.GET("/system", adminH.GetSystemInfo)

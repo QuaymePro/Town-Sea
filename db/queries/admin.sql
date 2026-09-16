@@ -25,6 +25,9 @@ UPDATE users SET deactivated_at = NULL, updated_at = now()
 WHERE id = $1 AND deactivated_at IS NOT NULL
 RETURNING id, email, role, name, created_at, updated_at, deactivated_at;
 
+-- name: DeleteUser :exec
+DELETE FROM users WHERE id = $1;
+
 -- name: ListAgentsWithCounts :many
 SELECT
     u.id,

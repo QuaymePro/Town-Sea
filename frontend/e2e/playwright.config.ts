@@ -37,10 +37,11 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
-    {
-      // Opt-in only (`--project=mobile-chrome`); keeps default runs fast.
-      name: 'mobile-chrome',
-      use: { ...devices['Pixel 7'] },
-    },
+    // mobile-chrome DISABLED by default — tests assume desktop viewport.
+    // To re-enable: uncomment below and run `npm run e2e -- --project=mobile-chrome`.
+    // {
+    //   name: 'mobile-chrome',
+    //   use: { ...devices['Pixel 7'] },
+    // },
   ],
 });

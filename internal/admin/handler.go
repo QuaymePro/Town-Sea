@@ -334,6 +334,29 @@ func (h *Handler) DeactivateUser(c echo.Context) error {
 	})
 }
 
+// DeleteUser DELETE /api/v1/admin/users/:id — admin-only. Hard delete.
+// Intended for E2E test cleanup only; production uses deactivate.
+func (h *Handler) DeleteUser(c echo.Context) error {
+	idStr := c.Param("id")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		return observe.RespondError(c, http.StatusBadRequest, "invalid user ID", err)
+	}
+
+	// Guard: admin cannot delete themselves.
+	me := auth.CurrentUser(c)
+	if me != nil && me.ID == idStr {
+		return observe.RespondError(c, http.StatusBadRequest, "you cannot delete yourself", nil)
+	}
+
+	if err := h.q.DeleteUser(c.Request().Context(), id); err != nil {
+		return observe.RespondError(c, http.StatusInternalServerError, "failed to delete user", err)
+	}
+
+	slog.Debug("admin: deleted user", "user_id", idStr)
+	return c.JSON(http.StatusOK, map[string]string{"deleted": idStr})
+}
+
 // ReactivateUser POST /api/v1/admin/users/:id/reactivate — admin-only.
 func (h *Handler) ReactivateUser(c echo.Context) error {
 	idStr := c.Param("id")

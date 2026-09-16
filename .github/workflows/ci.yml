@@ -115,3 +115,94 @@ jobs:
         run: |
           migrate -path db/migrations -database "postgres://postgres:postgres@localhost:5432/townandsea_test?sslmode=disable" up
           migrate -path db/migrations -database "postgres://postgres:postgres@localhost:5432/townandsea_test?sslmode=disable" version
+
+  e2e:
+    name: E2E Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: townandsea_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install migrate
+        run: go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+
+      - name: Run migrations up
+        run: migrate -path db/migrations -database "postgres://postgres:postgres@localhost:5432/townandsea_test?sslmode=disable" up
+
+      - name: Start backend
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/townandsea_test?sslmode=disable
+          RATE_LIMIT_LOGIN_PER_MIN: "0"
+        shell: bash
+        run: |
+          go run ./cmd/server &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/healthz > /dev/null 2>&1; then
+              echo "Backend is ready"
+              break
+            fi
+            echo "Waiting for backend... ($i/30)"
+            sleep 2
+          done
+
+      - name: Seed database
+        run: go run ./scripts/seed.go
+
+      - name: Install frontend dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+
+      - name: Start frontend dev server
+        working-directory: frontend
+        shell: bash
+        run: |
+          npm run dev &
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:4321 > /dev/null 2>&1; then
+              echo "Frontend is ready"
+              break
+            fi
+            echo "Waiting for frontend... ($i/30)"
+            sleep 2
+          done
+
+      - name: Run E2E tests
+        run: npm run e2e
+        working-directory: frontend
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/townandsea_test?sslmode=disable
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 14
