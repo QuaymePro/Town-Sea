@@ -13,7 +13,8 @@
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "e2e:ui": "playwright test -c e2e/playwright.config.ts --ui",
     "e2e:headed": "playwright test -c e2e/playwright.config.ts --headed",
-    "e2e:report": "playwright show-report"
+    "e2e:report": "playwright show-report",
+    "prepare": "husky"
   },
   "dependencies": {
     "@astrojs/node": "^9.5.5",
@@ -33,10 +34,17 @@
     "@typescript-eslint/eslint-plugin": "^8.0.0",
     "@typescript-eslint/parser": "^8.0.0",
     "eslint": "^9.0.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.5.1",
     "prettier": "^3.5.0",
     "prettier-plugin-astro": "^0.14.0",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.0.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,astro}": [
+      "eslint --fix"
+    ]
   },
   "engines": {
     "node": ">=20.0.0"

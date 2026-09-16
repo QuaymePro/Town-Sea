@@ -5,7 +5,7 @@ const stamp = Date.now() % 100000;
 
 test('agent directory shows cards with counts', async ({ page, request }) => {
   // Create an agent with a published listing so they appear in the directory
-  const { email } = await loginAsAgent(page, request, `agents-${stamp}`);
+  await loginAsAgent(page, request, `agents-${stamp}`);
 
   // Create a published property — directory only shows agents with ≥1 listing
   const propRes = await request.post(`${API_BASE}/api/v1/properties`, {
@@ -39,7 +39,7 @@ test('agent directory shows cards with counts', async ({ page, request }) => {
 test('agent directory search filters', async ({ page, request }) => {
   const tag = `search-${Date.now() % 100000}`;
   // Create an agent with a listing for search testing
-  const { email } = await loginAsAgent(page, request, tag);
+  await loginAsAgent(page, request, tag);
 
   const propRes = await request.post(`${API_BASE}/api/v1/properties`, {
     data: {

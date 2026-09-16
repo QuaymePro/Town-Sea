@@ -19,7 +19,7 @@ test('agent profile loads with listings and contact form', async ({ page }) => {
     // Get the agent's ID from the user list
     const users = await adminCtx.get(`${API_BASE}/api/v1/admin/users?limit=200`);
     const { users: userList } = await users.json();
-    const agent = userList.find((u: any) => u.email === agentAddr);
+    const agent = userList.find((u: { email: string }) => u.email === agentAddr);
     expect(agent).toBeTruthy();
 
     // Log in as the test agent to create a property under their ID

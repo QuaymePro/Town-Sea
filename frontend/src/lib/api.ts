@@ -1,8 +1,9 @@
 // Shared API client for Town&Sea pages. Vanilla fetch against the Go backend.
 // Endpoint shapes mirror the Stage-02/03/05 handlers; no backend change needed.
 
+// Vite injects PUBLIC_* env vars onto import.meta.env; typed inline so eslint stays clean.
 export const apiBase: string =
-  (import.meta as any).env?.PUBLIC_API_URL || 'http://localhost:8080';
+  (import.meta as { env?: { PUBLIC_API_URL?: string } }).env?.PUBLIC_API_URL || 'http://localhost:8080';
 
 export interface DisplayPrice {
   amount: number;
@@ -54,6 +55,8 @@ export interface MediaItem {
   created_at: string;
 }
 
+// JSON bodies are genuinely dynamic; callers narrow them against exported interfaces.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function jsonOrThrow(res: Response): Promise<any> {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {

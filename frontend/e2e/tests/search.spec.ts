@@ -10,8 +10,7 @@ const CITY = `E2E City ${Date.now() % 100000}`;
 // hook timeouts are now set with test.setTimeout() inside the hook (the
 // timeout is shared with the test timeout, which covers provisioning).
 test.beforeEach(async ({ page, request }) => {
-  const { email } = await loginAsAgent(page, request, `search-${Date.now() % 100000}`);
-  void email;
+  await loginAsAgent(page, request, `search-${Date.now() % 100000}`);
 });
 
 test('search loads, filters update results + URL, detail opens', async ({ page, request }) => {

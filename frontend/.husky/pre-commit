@@ -1,0 +1,19 @@
+#!/bin/sh
+# Pre-commit: frontend lint-staged + backend gofmt check.
+# Git runs hooks with cwd = repo root, hence the `cd frontend`.
+
+cd frontend && npx lint-staged
+FRONTEND_STATUS=$?
+
+# Backend: fail if any staged Go file is unformatted.
+cd - > /dev/null
+STAGED_GO=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
+if [ -n "$STAGED_GO" ]; then
+  UNFORMATTED=$(gofmt -l $STAGED_GO)
+  if [ -n "$UNFORMATTED" ]; then
+    echo "gofmt check failed — run: gofmt -w $UNFORMATTED"
+    exit 1
+  fi
+fi
+
+exit $FRONTEND_STATUS

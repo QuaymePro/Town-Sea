@@ -52,7 +52,7 @@ test('user list loads, create user, change role, self-demote guard', async ({ pa
   const cleanupResult = await page.evaluate(async ({ api, email }) => {
     const res = await fetch(`${api}/api/v1/admin/users?limit=200`, { credentials: 'include' });
     const data = await res.json();
-    const u = (data.users || []).find((x: any) => x.email === email);
+    const u = (data.users || []).find((x: { email: string }) => x.email === email);
     if (u) {
       await fetch(`${api}/api/v1/admin/users/${u.id}/reactivate`, { method: 'POST', credentials: 'include' });
       return 'reactivated';

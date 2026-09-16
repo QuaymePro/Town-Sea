@@ -4,8 +4,7 @@ import { loginAsAgent, loginAsAdmin, API_BASE } from '../helpers/auth';
 const stamp = Date.now() % 100000;
 
 test('admin properties page lists all properties with agent filter', async ({ page, request }) => {
-  const { email } = await loginAsAgent(page, request, `admin-prop-${stamp}`);
-  void email;
+  await loginAsAgent(page, request, `admin-prop-${stamp}`);
 
   // Create a property as the agent
   const created = await request.post(`${API_BASE}/api/v1/properties`, {
