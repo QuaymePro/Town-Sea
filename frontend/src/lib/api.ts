@@ -34,6 +34,8 @@ export interface Property {
   longitude?: number | null;
   distance_meters?: number | null;
   cover_thumbnail_url?: string | null;
+  /** Stage-12C: admin-curated landing feature flag (additive backend field). */
+  featured: boolean;
   features: Record<string, unknown>;
   created_at: string;
   updated_at: string;
@@ -55,16 +57,20 @@ export interface MediaItem {
   created_at: string;
 }
 
-// JSON bodies are genuinely dynamic; callers narrow them against exported interfaces.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function jsonOrThrow(res: Response): Promise<any> {
-  const body = await res.json().catch(() => ({}));
+// JSON bodies are parsed as `unknown` and asserted at the call site via
+// jsonOrThrow<T>(res): T is the caller-declared contract shape (the exported
+// interfaces in this file). The error path is the only runtime-validated part
+// (string `error` field) because it is rendered to users.
+async function jsonOrThrow<T>(res: Response): Promise<T> {
+  const body: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(body.error || `Request failed (${res.status})`) as Error & { status: number };
+    const msg: unknown = (body as { error?: unknown }).error;
+    const message = typeof msg === 'string' && msg ? msg : `Request failed (${res.status})`;
+    const err = new Error(message) as Error & { status: number };
     err.status = res.status;
     throw err;
   }
-  return body;
+  return body as T;
 }
 
 /** Error status for branch-on-status callers (e.g. edit page maps 403 → not-found UI). */
@@ -85,7 +91,7 @@ function coded(status: number, message: string): Error {
 /** Public property search. Params map 1:1 to the backend query parser. */
 export async function searchProperties(params: URLSearchParams): Promise<SearchResponse> {
   const res = await fetch(`${apiBase}/api/v1/properties/search?${params.toString()}`);
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<SearchResponse>(res);
   return {
     properties: body.properties || [],
     limit: body.limit ?? 50,
@@ -101,14 +107,14 @@ export async function getProperty(id: string, currency = ''): Promise<Property> 
   if (res.status === 404) throw coded(404, 'Property not found.');
   if (res.status === 401) throw coded(401, 'This listing is not public — please sign in as its agent.');
   if (res.status === 403) throw coded(403, 'You do not have access to this listing.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<Property>(res);
 }
 
 /** Agent's own properties, any status. 401 when signed out. */
 export async function getMine(): Promise<Property[]> {
   const res = await fetch(`${apiBase}/api/v1/properties/mine`, { credentials: 'include' });
   if (res.status === 401) throw coded(401, 'Please sign in as an agent to view your dashboard.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<{ properties?: Property[] }>(res);
   return body.properties || [];
 }
 
@@ -116,7 +122,7 @@ export async function getMine(): Promise<Property[]> {
 export async function getMedia(propertyId: string): Promise<MediaItem[]> {
   const res = await fetch(`${apiBase}/api/v1/properties/${propertyId}/media`, { credentials: 'include' });
   if (!res.ok) return [];
-  const body = await res.json().catch(() => ({}));
+  const body = (await res.json().catch(() => ({}))) as { media?: MediaItem[] };
   return body.media || [];
 }
 
@@ -132,7 +138,7 @@ export async function getMe(): Promise<MeUser | null> {
   try {
     const res = await fetch(`${apiBase}/api/v1/auth/me`, { credentials: 'include' });
     if (!res.ok) return null;
-    const body = await res.json();
+    const body = (await res.json()) as { user?: MeUser };
     return body.user || null;
   } catch {
     return null;
@@ -154,7 +160,7 @@ export async function submitInquiry(payload: InquiryPayload): Promise<void> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  await jsonOrThrow(res);
+  await jsonOrThrow<unknown>(res);
 }
 
 // --- Stage-10: saved searches & alerts (session-authenticated) ---
@@ -190,14 +196,14 @@ export async function createSavedSearch(name: string, filters: Record<string, st
     body: JSON.stringify({ name, filters }),
   });
   if (res.status === 401) throw new Error('Please sign in to save searches.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<SavedSearch>(res);
 }
 
 /** Own saved searches with live new-match counts. 401 when signed out. */
 export async function listSavedSearches(): Promise<SavedSearch[]> {
   const res = await fetch(`${apiBase}/api/v1/saved-searches`, { credentials: 'include' });
   if (res.status === 401) throw new Error('Please sign in to view your saved searches.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<{ saved_searches?: SavedSearch[] }>(res);
   return body.saved_searches || [];
 }
 
@@ -214,7 +220,7 @@ export async function updateSavedSearch(
   });
   if (res.status === 401) throw new Error('Please sign in to manage saved searches.');
   if (res.status === 404) throw new Error('Saved search not found.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<SavedSearch>(res);
 }
 
 /** Delete an own saved search. */
@@ -225,7 +231,7 @@ export async function deleteSavedSearch(id: string): Promise<void> {
   });
   if (res.status === 401) throw new Error('Please sign in to manage saved searches.');
   if (res.status === 404) throw new Error('Saved search not found.');
-  await jsonOrThrow(res);
+  await jsonOrThrow<unknown>(res);
 }
 
 /** Matches listed since the last alert (dashboard badge source). */
@@ -235,7 +241,7 @@ export async function getSavedMatches(id: string, limit = 10): Promise<SavedMatc
   });
   if (res.status === 401) throw new Error('Please sign in to view matches.');
   if (res.status === 404) throw new Error('Saved search not found.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<{ matches?: Property[]; count?: number }>(res);
   return { matches: body.matches || [], count: body.count ?? 0 };
 }
 
@@ -280,7 +286,7 @@ export async function listLeads(limit = 100, offset = 0): Promise<LeadList> {
   });
   if (res.status === 401) throw coded(401, 'Please sign in as an agent to view leads.');
   if (res.status === 403) throw coded(403, 'Your role cannot view leads.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<LeadList>(res);
   return { leads: body.leads || [], limit: body.limit ?? limit, offset: body.offset ?? offset };
 }
 
@@ -289,7 +295,7 @@ export async function getLead(id: string): Promise<LeadDetail> {
   const res = await fetch(`${apiBase}/api/v1/leads/${id}`, { credentials: 'include' });
   if (res.status === 401) throw coded(401, 'Please sign in as an agent to view this lead.');
   if (res.status === 404) throw coded(404, 'Lead not found.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<LeadDetail>(res);
   return { ...body, inquiries: body.inquiries || [] };
 }
 
@@ -302,7 +308,7 @@ export async function patchLead(id: string, patch: { status?: string; agent_id?:
     body: JSON.stringify(patch),
   });
   if (res.status === 401) throw coded(401, 'Please sign in to manage this lead.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<Lead>(res);
 }
 
 // --- Stage-11A: agent property + photo management (session-authenticated) ---
@@ -339,7 +345,7 @@ export async function createProperty(input: PropertyInput): Promise<Property> {
   });
   if (res.status === 401) throw coded(401, 'Please sign in as an agent to create listings.');
   if (res.status === 403) throw coded(403, 'An agent or admin role is required to create listings.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<Property>(res);
 }
 
 /** Full update of a listing (owner/admin). Backend replaces all mutable fields — always send the complete object. */
@@ -351,7 +357,7 @@ export async function updateProperty(id: string, input: PropertyInput): Promise<
     body: JSON.stringify(input),
   });
   if (res.status === 401) throw coded(401, 'Please sign in as the listing agent to save changes.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<Property>(res);
 }
 
 /** Upload one photo (multipart `photo` field). XHR powers per-file progress (fetch has no upload events). */
@@ -397,7 +403,7 @@ export async function reorderMedia(propertyId: string, order: string[]): Promise
     headers: authHeaders(),
     body: JSON.stringify({ order }),
   });
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<{ media?: MediaItem[] }>(res);
   return body.media || [];
 }
 
@@ -407,7 +413,7 @@ export async function deleteMedia(propertyId: string, mediaId: string): Promise<
     method: 'DELETE',
     credentials: 'include',
   });
-  await jsonOrThrow(res);
+  await jsonOrThrow<unknown>(res);
 }
 
 // --- Stage-11C: admin API (admin-only, session-authenticated) ---
@@ -456,7 +462,7 @@ export async function getAdminStats(): Promise<AdminStats> {
   const res = await fetch(`${apiBase}/api/v1/admin/stats`, { credentials: 'include' });
   if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
   if (res.status === 403) throw coded(403, 'Admin access required.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<AdminStats>(res);
 }
 
 /** List all users (admin). Client-side search/filter in the page. */
@@ -464,7 +470,7 @@ export async function listAdminUsers(limit = 200): Promise<AdminUser[]> {
   const res = await fetch(`${apiBase}/api/v1/admin/users?limit=${limit}`, { credentials: 'include' });
   if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
   if (res.status === 403) throw coded(403, 'Admin access required.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<{ users?: AdminUser[] }>(res);
   return body.users || [];
 }
 
@@ -473,8 +479,44 @@ export async function listAdminAgents(limit = 200): Promise<AdminAgent[]> {
   const res = await fetch(`${apiBase}/api/v1/agents?limit=${limit}`, { credentials: 'include' });
   if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
   if (res.status === 403) throw coded(403, 'Admin access required.');
-  const body = await jsonOrThrow(res);
+  const body = await jsonOrThrow<{ agents?: AdminAgent[] }>(res);
   return body.agents || [];
+}
+
+// --- Stage-12C: featured-property curation (admin only) ---
+
+export interface FeatureResult {
+  id: string;
+  featured: boolean;
+}
+
+/** Set the landing-page feature flag on a property (admin). 404 if missing. */
+export async function featureProperty(id: string): Promise<FeatureResult> {
+  const res = await fetch(`${apiBase}/api/v1/admin/properties/${id}/feature`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
+  if (res.status === 403) throw coded(403, 'Admin access required.');
+  return jsonOrThrow<FeatureResult>(res);
+}
+
+/** Clear the landing-page feature flag on a property (admin). 404 if missing. */
+export async function unfeatureProperty(id: string): Promise<FeatureResult> {
+  const res = await fetch(`${apiBase}/api/v1/admin/properties/${id}/feature`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (res.status === 401) throw coded(401, 'Please sign in as an admin.');
+  if (res.status === 403) throw coded(403, 'Admin access required.');
+  return jsonOrThrow<FeatureResult>(res);
+}
+
+/** Public featured-properties list (landing page; fallback-padded server-side). */
+export async function getFeaturedProperties(limit = 6): Promise<Property[]> {
+  const res = await fetch(`${apiBase}/api/v1/properties/featured?limit=${limit}`);
+  const body = await jsonOrThrow<{ properties?: Property[] }>(res);
+  return body.properties || [];
 }
 
 /** Create a user (admin). */
@@ -485,7 +527,7 @@ export async function adminCreateUser(data: { email: string; password: string; n
     headers: authHeaders(),
     body: JSON.stringify(data),
   });
-  return jsonOrThrow(res);
+  return jsonOrThrow<AdminUser>(res);
 }
 
 /** Change a user's role (admin). */
@@ -496,7 +538,7 @@ export async function adminChangeRole(userId: string, role: string): Promise<Adm
     headers: authHeaders(),
     body: JSON.stringify({ role }),
   });
-  return jsonOrThrow(res);
+  return jsonOrThrow<AdminUser>(res);
 }
 
 /** Deactivate a user (admin). */
@@ -505,7 +547,7 @@ export async function adminDeactivateUser(userId: string): Promise<AdminUser> {
     method: 'POST',
     credentials: 'include',
   });
-  return jsonOrThrow(res);
+  return jsonOrThrow<AdminUser>(res);
 }
 
 /** Reactivate a user (admin). */
@@ -514,7 +556,7 @@ export async function adminReactivateUser(userId: string): Promise<AdminUser> {
     method: 'POST',
     credentials: 'include',
   });
-  return jsonOrThrow(res);
+  return jsonOrThrow<AdminUser>(res);
 }
 
 // --- Stage-12A: public agent profiles (no auth required) ---
@@ -560,14 +602,14 @@ export interface AgentListingsResponse {
 export async function getAgentProfile(slug: string): Promise<AgentProfile> {
   const res = await fetch(`${apiBase}/api/v1/agents/by-slug/${encodeURIComponent(slug)}`);
   if (res.status === 404) throw coded(404, 'Agent not found.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<AgentProfile>(res);
 }
 
 /** Public published listings for an agent. */
 export async function getAgentListings(agentId: string, limit = 20, offset = 0): Promise<AgentListingsResponse> {
   const res = await fetch(`${apiBase}/api/v1/agents/${agentId}/listings?limit=${limit}&offset=${offset}`);
   if (res.status === 404) throw coded(404, 'Agent not found.');
-  return jsonOrThrow(res);
+  return jsonOrThrow<AgentListingsResponse>(res);
 }
 
 /** Contact an agent (general contact with optional agent assignment). */
@@ -577,5 +619,5 @@ export async function contactAgent(agentId: string, data: { name: string; email:
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...data, agent_id: agentId }),
   });
-  await jsonOrThrow(res);
+  await jsonOrThrow<unknown>(res);
 }
