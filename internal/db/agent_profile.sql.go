@@ -173,7 +173,7 @@ const listPublishedByAgent = `-- name: ListPublishedByAgent :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at, location
+    created_at, updated_at, location, featured
 FROM properties
 WHERE agent_id = $1 AND status = 'published'
 ORDER BY created_at DESC
@@ -220,6 +220,7 @@ func (q *Queries) ListPublishedByAgent(ctx context.Context, arg ListPublishedByA
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Location,
+			&i.Featured,
 		); err != nil {
 			return nil, err
 		}

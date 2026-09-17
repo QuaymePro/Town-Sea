@@ -165,9 +165,13 @@ func TestMediaUploadAndThumbnail(t *testing.T) {
 		t.Fatalf("expected 4 stored objects, got %d", len(st.Objects))
 	}
 	// Thumbnail is a real 600px-wide JPEG.
+	// NOTE (Stage-12C fix): pick the FIRST photo's thumb specifically — the
+	// fake storage is a map (random iteration order), so matching any
+	// /thumb.jpg key flakily grabbed the second (square) photo's thumb.
 	var thumbBytes []byte
+	media1ID, _ := m1["id"].(string)
 	for k, v := range st.Objects {
-		if strings.HasSuffix(k, "/thumb.jpg") {
+		if strings.HasSuffix(k, "/thumb.jpg") && strings.Contains(k, media1ID) {
 			thumbBytes = v
 			break
 		}

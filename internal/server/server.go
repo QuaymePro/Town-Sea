@@ -136,6 +136,10 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		// Stage-11C: agent directory (admin-only, lives under /agents not /admin/agents).
 		adminH.SetConfig(cfg)
 		admin.GET("/system", adminH.GetSystemInfo)
+		// Stage-12C: featured-property curation (admin-only; group already
+		// carries RequireRole("admin")).
+		admin.POST("/properties/:id/feature", adminH.FeatureProperty)
+		admin.DELETE("/properties/:id/feature", adminH.UnfeatureProperty)
 
 		// Stage-12A: public agent profile endpoints (no auth required).
 		agentH := agent.NewHandlerWithStorage(q, newStorageFromConfig(cfg))
@@ -158,6 +162,9 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		// Public reads (handler enforces draft/archived visibility)
 		v1.GET("/properties", ph.List)
 		v1.GET("/properties/search", ph.Search)
+		// Stage-12C: featured list for the landing page (static path — Echo
+		// resolves it before the /properties/:id param route).
+		v1.GET("/properties/featured", ph.Featured)
 		v1.GET("/properties/mine", ph.Mine, auth.RequireAuth())
 		v1.GET("/properties/:id", ph.Get)
 		v1.GET("/properties/:id/media", ph.ListMedia)

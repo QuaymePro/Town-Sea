@@ -86,6 +86,8 @@ type Property struct {
 	UpdatedAt time.Time       `json:"updated_at"`
 	// Stage-05: derived geography for ST_DWithin/ST_Distance radius search; maintained by trigger from lat/lng.
 	Location interface{} `json:"location"`
+	// Stage-12C: admin-curated landing page feature flag. No explicit ordering (featured_rank deferred).
+	Featured bool `json:"featured"`
 }
 
 // Stage-06: ordered photos per property; keys resolve to public URLs; position 0 is the cover.

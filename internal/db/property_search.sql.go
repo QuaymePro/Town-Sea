@@ -19,7 +19,7 @@ const searchProperties = `-- name: SearchProperties :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, featured
 FROM properties
 WHERE status = 'published'
   AND ($3::numeric IS NULL OR price_amount >= $3::numeric)
@@ -71,6 +71,7 @@ type SearchPropertiesRow struct {
 	Features      json.RawMessage `json:"features"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+	Featured      bool            `json:"featured"`
 }
 
 // Stage-05: property search. Deliberately multiple static variants instead of
@@ -122,6 +123,7 @@ func (q *Queries) SearchProperties(ctx context.Context, arg SearchPropertiesPara
 			&i.Features,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Featured,
 		); err != nil {
 			return nil, err
 		}
@@ -140,7 +142,7 @@ const searchPropertiesByDistance = `-- name: SearchPropertiesByDistance :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at,
+    created_at, updated_at, featured,
     ST_Distance(
         location,
         ST_SetSRID(ST_MakePoint($3::double precision, $4::double precision), 4326)::geography
@@ -204,6 +206,7 @@ type SearchPropertiesByDistanceRow struct {
 	Features       json.RawMessage `json:"features"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
+	Featured       bool            `json:"featured"`
 	DistanceMeters float64         `json:"distance_meters"`
 }
 
@@ -254,6 +257,7 @@ func (q *Queries) SearchPropertiesByDistance(ctx context.Context, arg SearchProp
 			&i.Features,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Featured,
 			&i.DistanceMeters,
 		); err != nil {
 			return nil, err
@@ -273,7 +277,7 @@ const searchPropertiesByPriceAsc = `-- name: SearchPropertiesByPriceAsc :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, featured
 FROM properties
 WHERE status = 'published'
   AND ($3::numeric IS NULL OR price_amount >= $3::numeric)
@@ -325,6 +329,7 @@ type SearchPropertiesByPriceAscRow struct {
 	Features      json.RawMessage `json:"features"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+	Featured      bool            `json:"featured"`
 }
 
 func (q *Queries) SearchPropertiesByPriceAsc(ctx context.Context, arg SearchPropertiesByPriceAscParams) ([]SearchPropertiesByPriceAscRow, error) {
@@ -371,6 +376,7 @@ func (q *Queries) SearchPropertiesByPriceAsc(ctx context.Context, arg SearchProp
 			&i.Features,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Featured,
 		); err != nil {
 			return nil, err
 		}
@@ -389,7 +395,7 @@ const searchPropertiesByPriceDesc = `-- name: SearchPropertiesByPriceDesc :many
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, featured
 FROM properties
 WHERE status = 'published'
   AND ($3::numeric IS NULL OR price_amount >= $3::numeric)
@@ -441,6 +447,7 @@ type SearchPropertiesByPriceDescRow struct {
 	Features      json.RawMessage `json:"features"`
 	CreatedAt     time.Time       `json:"created_at"`
 	UpdatedAt     time.Time       `json:"updated_at"`
+	Featured      bool            `json:"featured"`
 }
 
 func (q *Queries) SearchPropertiesByPriceDesc(ctx context.Context, arg SearchPropertiesByPriceDescParams) ([]SearchPropertiesByPriceDescRow, error) {
@@ -487,6 +494,7 @@ func (q *Queries) SearchPropertiesByPriceDesc(ctx context.Context, arg SearchPro
 			&i.Features,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Featured,
 		); err != nil {
 			return nil, err
 		}

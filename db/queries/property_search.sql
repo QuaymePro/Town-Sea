@@ -8,7 +8,7 @@
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, featured
 FROM properties
 WHERE status = 'published'
   AND (sqlc.narg('price_min')::numeric IS NULL OR price_amount >= sqlc.narg('price_min')::numeric)
@@ -26,7 +26,7 @@ LIMIT $1 OFFSET $2;
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, featured
 FROM properties
 WHERE status = 'published'
   AND (sqlc.narg('price_min')::numeric IS NULL OR price_amount >= sqlc.narg('price_min')::numeric)
@@ -44,7 +44,7 @@ LIMIT $1 OFFSET $2;
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at
+    created_at, updated_at, featured
 FROM properties
 WHERE status = 'published'
   AND (sqlc.narg('price_min')::numeric IS NULL OR price_amount >= sqlc.narg('price_min')::numeric)
@@ -62,7 +62,7 @@ LIMIT $1 OFFSET $2;
 SELECT id, agent_id, title, description, listing_type, status, property_type,
     price_amount, price_currency, bedrooms, bathrooms, area_value, area_unit,
     address_line, city, region, country, postal_code, latitude, longitude, features,
-    created_at, updated_at,
+    created_at, updated_at, featured,
     ST_Distance(
         location,
         ST_SetSRID(ST_MakePoint(sqlc.narg('lng')::double precision, sqlc.narg('lat')::double precision), 4326)::geography

@@ -77,6 +77,8 @@ type propertyResponse struct {
 	Longitude     *float64     `json:"longitude,omitempty"`
 	// Stage-05: set only by radius search, in meters.
 	DistanceMeters *float64 `json:"distance_meters,omitempty"`
+	// Stage-12C: admin-curated landing feature flag (additive field).
+	Featured bool `json:"featured"`
 	// Stage-06: cover thumbnail URL (position 0), attached by list/search
 	// endpoints. Absent when the property has no photos.
 	CoverThumbnailURL *string         `json:"cover_thumbnail_url,omitempty"`
@@ -210,6 +212,7 @@ func toResponse(p db.Property, requested string, convert func(base, target, amou
 		AddressLine: p.AddressLine, City: p.City, Region: p.Region,
 		Country: p.Country, PostalCode: p.PostalCode,
 		Features:      features,
+		Featured:      p.Featured,
 		CreatedAt:     p.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		UpdatedAt:     p.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 		createdAtTime: p.CreatedAt,

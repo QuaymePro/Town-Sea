@@ -165,6 +165,7 @@ func rowToProperty(
 	latitude, longitude sql.NullFloat64,
 	features json.RawMessage,
 	createdAt, updatedAt time.Time,
+	featured bool,
 ) db.Property {
 	return db.Property{
 		ID: id, AgentID: agentID, Title: title, Description: description,
@@ -176,6 +177,7 @@ func rowToProperty(
 		Country: country, PostalCode: postalCode,
 		Latitude: latitude, Longitude: longitude,
 		Features: features, CreatedAt: createdAt, UpdatedAt: updatedAt,
+		Featured: featured,
 	}
 }
 
@@ -193,7 +195,7 @@ func mapSearchRows(h *Handler, ctx context.Context, currency string, rows interf
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
-				r.Features, r.CreatedAt, r.UpdatedAt,
+				r.Features, r.CreatedAt, r.UpdatedAt, r.Featured,
 			)))
 		}
 	case []db.SearchPropertiesByPriceAscRow:
@@ -202,7 +204,7 @@ func mapSearchRows(h *Handler, ctx context.Context, currency string, rows interf
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
-				r.Features, r.CreatedAt, r.UpdatedAt,
+				r.Features, r.CreatedAt, r.UpdatedAt, r.Featured,
 			)))
 		}
 	case []db.SearchPropertiesByPriceDescRow:
@@ -211,7 +213,7 @@ func mapSearchRows(h *Handler, ctx context.Context, currency string, rows interf
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
-				r.Features, r.CreatedAt, r.UpdatedAt,
+				r.Features, r.CreatedAt, r.UpdatedAt, r.Featured,
 			)))
 		}
 	}
@@ -259,7 +261,7 @@ func (h *Handler) execSearch(ctx context.Context, f *searchFilter, currency stri
 				r.ID, r.AgentID, r.Title, r.Description, r.ListingType, r.Status, r.PropertyType,
 				r.PriceAmount, r.PriceCurrency, r.Bedrooms, r.Bathrooms, r.AreaValue, r.AreaUnit,
 				r.AddressLine, r.City, r.Region, r.Country, r.PostalCode, r.Latitude, r.Longitude,
-				r.Features, r.CreatedAt, r.UpdatedAt,
+				r.Features, r.CreatedAt, r.UpdatedAt, r.Featured,
 			)
 			resp := h.toRespWithCurrency(ctx, currency, p)
 			d := r.DistanceMeters
