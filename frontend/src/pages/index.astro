@@ -1,7 +1,28 @@
 ---
-import Layout from '../layouts/Layout.astro';
+// Stage-12C: landing page rebuild. SSR (same pattern as /agents) so the
+// featured grid and OG tags always reflect the admin's current curation.
+export const prerender = false;
 
-const orgJsonLd = {
+import Layout from '../layouts/Layout.astro';
+import { getFeaturedProperties, type Property } from '../lib/api';
+import { money } from '../lib/format';
+
+// Server-side fetch; on backend failure the landing still renders (empty
+// featured grid, generic hero) — never a 500 to a first-time visitor.
+let featured: Property[] = [];
+try {
+  featured = await getFeaturedProperties(6);
+} catch {
+  featured = [];
+}
+
+// Hero + OG image: the top featured property's cover when available,
+// static brand image otherwise.
+const heroImg = featured[0]?.cover_thumbnail_url || '/og-default.png';
+const ogImg = heroImg.startsWith('http') ? heroImg : Astro.url.origin + heroImg;
+const pageUrl = `${Astro.url.origin}/`;
+
+const orgJsonLd: Record<string, unknown> = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'Town&Sea',
@@ -13,76 +34,139 @@ const orgJsonLd = {
 <Layout
   title="Town&Sea — Luxury Real Estate in Monaco"
   description="Discover luxury properties in Monaco with expert local agents. Town&Sea connects buyers with premium real estate across Monaco and the French Riviera."
+  ogImage={ogImg}
+  ogUrl={pageUrl}
   ogType="website"
-  canonical={Astro.url.href}
+  canonical={pageUrl}
+  jsonLd={orgJsonLd}
 >
   <script type="application/ld+json" set:html={JSON.stringify(orgJsonLd)} />
-  <main class="flex min-h-screen flex-col items-center justify-center bg-neutral-50 px-4">
-    <div class="w-full max-w-xl text-center">
-      <h1 class="text-4xl font-bold tracking-tight text-neutral-900">
-        Town<span class="text-amber-600">&</span>Sea
+
+  {/* Hero */}
+  <section class="relative isolate min-h-[420px] overflow-hidden">
+    <img src={heroImg} alt="" class="absolute inset-0 -z-10 h-full w-full object-cover" />
+    <div class="absolute inset-0 -z-10 bg-gradient-to-r from-neutral-900/80 via-neutral-900/50 to-transparent"></div>
+    <div class="mx-auto flex min-h-[420px] max-w-6xl flex-col justify-center px-4 py-16">
+      <h1 class="max-w-2xl text-4xl font-bold tracking-tight text-white sm:text-5xl">
+        Find your place on the French Riviera
       </h1>
-      <p class="mt-3 text-lg text-neutral-500">Luxury Real Estate in Monaco</p>
-
-      <div id="auth-card" class="mt-8 rounded-2xl bg-white p-6 text-left shadow-sm ring-1 ring-neutral-200">
-        <p id="auth-loading" class="text-sm text-neutral-500">Checking authentication…</p>
-        <div id="auth-logged-in" class="hidden">
-          <p class="text-sm text-neutral-500">Logged in as</p>
-          <p id="auth-user" class="mt-1 text-lg font-semibold text-neutral-900"></p>
-          <p id="auth-role" class="text-sm text-neutral-500"></p>
-          <button id="logout-btn" class="mt-4 rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">Sign out</button>
-        </div>
-        <div id="auth-logged-out" class="hidden">
-          <p class="text-sm text-neutral-600">You are not signed in.</p>
-          <div class="mt-4 flex gap-3">
-            <a href="/login" class="rounded-lg bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800">Sign in</a>
-            <a href="/register" class="rounded-lg border border-neutral-300 bg-white px-4 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50">Create account</a>
-          </div>
-        </div>
-      </div>
-
-      <div class="mt-6 flex flex-wrap justify-center gap-4 text-sm">
-        <a href="/properties" class="font-medium text-neutral-900 underline">Browse properties</a>
-        <a href="/dashboard/properties" class="text-neutral-500 hover:text-neutral-700 underline">My properties (agents)</a>
-        <a href="/contact" class="text-neutral-500 hover:text-neutral-700 underline">Contact us</a>
-        <a href="/leads" class="text-neutral-500 hover:text-neutral-700 underline">Leads (agents)</a>
-        <a href="/admin/users" class="text-neutral-500 hover:text-neutral-700 underline">Admin: create user</a>
+      <p class="mt-4 max-w-xl text-lg text-neutral-100">
+        Town&amp;Sea connects you with premium properties in Monaco — and the agents who know them best.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href="/properties" class="rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 shadow hover:bg-neutral-100">
+          Search properties
+        </a>
+        <a href="/agents" class="rounded-lg border border-white/40 px-5 py-2.5 text-sm font-semibold text-white hover:bg-white/10">
+          Browse agents
+        </a>
       </div>
     </div>
+  </section>
+
+  <main class="min-h-screen bg-neutral-50 px-4 py-12">
+    <div class="mx-auto max-w-6xl">
+      {/* Featured properties */}
+      {featured.length > 0 && (
+        <section aria-labelledby="featured-heading">
+          <h2 id="featured-heading" class="text-2xl font-bold tracking-tight text-neutral-900">Featured Properties</h2>
+          <p class="mt-1 text-sm text-neutral-500">Hand-picked listings from our curation team.</p>
+          <div class="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {featured.map((p) => (
+              <a
+                href={`/properties/detail?id=${p.id}`}
+                class="block overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-neutral-200 transition-shadow hover:shadow-md"
+              >
+                {p.cover_thumbnail_url ? (
+                  <img src={p.cover_thumbnail_url} alt={p.title} class="h-40 w-full object-cover" loading="lazy" />
+                ) : (
+                  <div class="flex h-40 w-full items-center justify-center bg-neutral-100 text-sm text-neutral-400">No photo yet</div>
+                )}
+                <div class="p-4">
+                  <div class="flex items-center gap-2">
+                    {p.featured && (
+                      <span class="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">★ Featured</span>
+                    )}
+                    <span class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-600">{p.listing_type}</span>
+                  </div>
+                  <h3 class="mt-2 font-semibold text-neutral-900">{p.title}</h3>
+                  <p class="mt-1 text-sm text-neutral-500">{p.city}, {p.country}</p>
+                  <p class="mt-2 text-lg font-semibold text-neutral-900">
+                    {money(p.display_price.amount, p.display_price.currency)}
+                  </p>
+                  {(p.bedrooms != null || p.bathrooms != null) && (
+                    <p class="mt-1 text-xs text-neutral-500">
+                      {p.bedrooms != null ? `${p.bedrooms} bd` : ''}
+                      {p.bedrooms != null && p.bathrooms != null ? ' · ' : ''}
+                      {p.bathrooms != null ? `${p.bathrooms} ba` : ''}
+                    </p>
+                  )}
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* How it works */}
+      <section class="mt-16" aria-labelledby="how-heading">
+        <h2 id="how-heading" class="text-2xl font-bold tracking-tight text-neutral-900">How it works</h2>
+        <div class="mt-6 grid gap-6 sm:grid-cols-3">
+          <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+            <svg class="h-8 w-8 text-amber-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" /></svg>
+            <h3 class="mt-3 font-semibold text-neutral-900">1. Find your property</h3>
+            <p class="mt-2 text-sm text-neutral-500">Search curated listings in Monaco with filters for price, type, and location.</p>
+          </div>
+          <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+            <svg class="h-8 w-8 text-amber-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>
+            <h3 class="mt-3 font-semibold text-neutral-900">2. Connect with an agent</h3>
+            <p class="mt-2 text-sm text-neutral-500">Inquire directly on any listing — your message reaches the listing agent instantly.</p>
+          </div>
+          <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-neutral-200">
+            <svg class="h-8 w-8 text-amber-600" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            <h3 class="mt-3 font-semibold text-neutral-900">3. Close the deal</h3>
+            <p class="mt-2 text-sm text-neutral-500">Our agents guide you from first viewing to final signature.</p>
+          </div>
+        </div>
+      </section>
+
+      {/* For agents */}
+      <section class="mt-16 rounded-2xl bg-neutral-900 px-6 py-10 sm:px-10" aria-labelledby="agents-heading">
+        <h2 id="agents-heading" class="text-2xl font-bold tracking-tight text-white">Are you an agent?</h2>
+        <p class="mt-2 max-w-2xl text-sm text-neutral-300">
+          List your properties, receive inquiries by email, and manage every lead from one dashboard.
+        </p>
+        <a href="/register" class="mt-6 inline-block rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-neutral-900 hover:bg-neutral-100">
+          Create an agent account
+        </a>
+      </section>
+
+      {/* Footer */}
+      <footer class="mt-16 border-t border-neutral-200 pt-8">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <p class="text-sm text-neutral-500">© {new Date().getFullYear()} Town&amp;Sea. All rights reserved.</p>
+          <nav class="flex gap-4 text-sm" aria-label="Footer">
+            <a href="#" class="text-neutral-500 hover:text-neutral-700">About</a>
+            <a href="/contact" class="text-neutral-500 hover:text-neutral-700">Contact</a>
+            <a href="#" class="text-neutral-500 hover:text-neutral-700">Terms</a>
+            <a href="#" class="text-neutral-500 hover:text-neutral-700">Privacy</a>
+          </nav>
+          <div class="flex gap-3" aria-label="Social media">
+            <a href="#" aria-label="WhatsApp" class="text-neutral-400 hover:text-neutral-600">
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" /></svg>
+            </a>
+            <a href="#" aria-label="X (Twitter)" class="text-neutral-400 hover:text-neutral-600">
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" /></svg>
+            </a>
+            <a href="#" aria-label="LinkedIn" class="text-neutral-400 hover:text-neutral-600">
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.225 0z" /></svg>
+            </a>
+            <a href="#" aria-label="Facebook" class="text-neutral-400 hover:text-neutral-600">
+              <svg class="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg>
+            </a>
+          </div>
+        </div>
+      </footer>
+    </div>
   </main>
-
-  <script>
-    const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
-    const loading = document.getElementById('auth-loading')!;
-    const loggedIn = document.getElementById('auth-logged-in')!;
-    const loggedOut = document.getElementById('auth-logged-out')!;
-    const userEl = document.getElementById('auth-user')!;
-    const roleEl = document.getElementById('auth-role')!;
-
-    async function checkAuth() {
-      try {
-        const res = await fetch(`${apiBase}/api/v1/auth/me`, { credentials: 'include' });
-        loading.classList.add('hidden');
-        if (!res.ok) {
-          loggedOut.classList.remove('hidden');
-          return;
-        }
-        const data = await res.json();
-        userEl.textContent = `${data.user.name} (${data.user.email})`;
-        roleEl.textContent = `Role: ${data.user.role} — id ${data.user.id}`;
-        loggedIn.classList.remove('hidden');
-      } catch {
-        loading.textContent = 'Could not reach API.';
-      }
-    }
-    checkAuth();
-
-    document.getElementById('logout-btn')?.addEventListener('click', async () => {
-      try {
-        await fetch(`${apiBase}/api/v1/auth/logout`, { method: 'POST', credentials: 'include' });
-      } finally {
-        location.reload();
-      }
-    });
-  </script>
 </Layout>
