@@ -2,10 +2,11 @@
 
 | Section | Status | Verified | Commit | Notes |
 |---------|--------|----------|--------|-------|
-| A | pending | — | — | Migration 000015 + sqlc regen |
-| B | pending | — | — | 3 endpoints + tests |
-| C | pending | — | — | Admin featured toggle |
-| D | pending | — | — | Landing rebuild (SSR) |
-| E | pending | — | — | Doc cleanup (4 files) |
-| F | pending | — | — | eslint-disable cleanup |
-| G | pending | — | — | Playwright E2E |
+| A | complete | ✓ | 53ad3eb | 000015 up/down/up on dev+test DB; sqlc regen; LESSONS #4 column-order honored (incl. agent_profile.ListPublishedByAgent fix) |
+| B | complete | ✓ | 53ad3eb | 3 endpoints; integration: admin gating (401/403/404/400), fallback padding, featured flag in responses; full suite exit 0 |
+| C | complete | ✓ | (pending commit) | Admin Feature/Unfeature toggle + toast on /dashboard/admin/properties |
+| D | complete | ✓ | (pending commit) | SSR landing: hero, featured grid, how-it-works, for-agents, footer; OG from top featured cover |
+| E | complete | ✓ | (pending commit) | 4 stale docs corrected + hotfix-endpoint rule codified in AGENT_WORKFLOW.md |
+| F | complete | ✓ | (pending commit) | jsonOrThrow<T> generic; no any; all 23 call sites typed |
+| G | pending | — | — | 3 E2E specs + run |
+

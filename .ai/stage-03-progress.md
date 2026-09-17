@@ -39,6 +39,13 @@
 - Endpoints: POST /inquiries, POST /contact, GET/PATCH /leads, GET /leads/:id, GET /inquiries/:id
 - Detail pages use ?id= (static output, same as Stage-02)
 
+> **SUPERSEDED (Stage-12C note):** the "General contact: Lead-only, no Inquiry
+> row; inquiries.property_id NOT NULL" line below/above describes the ORIGINAL
+> Stage-03 decision. Migration 000006 + the Stage-04 documentation note made
+> general contact-us an **Inquiry row with NULL property_id** (message
+> preserved). The final model: `inquiries.property_id` is NULLABLE; NULL = general
+> contact. This log line is historical, not current behavior.
+
 ## Defects
 
 - sqlc uuid override emitted duplicate import once leads.agent_id needed uuid.NullUUID → removed override from sqlc.yaml (defaults map to same package); verified diff is import-line-only + new models

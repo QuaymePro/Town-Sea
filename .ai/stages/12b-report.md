@@ -77,6 +77,11 @@ The 14 E2E tests collectively make ~14 login requests within ~40 seconds, exceed
 
 **Recommended fix**: Add a `RATE_LIMIT_LOGIN=0` env var to disable rate limiting in test mode, or increase the limit to 20/min.
 
+> **CORRECTION (Stage-12C):** the implemented env var is **`RATE_LIMIT_LOGIN_PER_MIN`**
+> (int, default 10; `0` disables login rate limiting entirely) — see 12B hotfix
+> reports 1–2 and `ENVIRONMENT_SETUP.md`. The `RATE_LIMIT_LOGIN` name in the
+> recommendation above was never implemented.
+
 ### Settings Page API Base URL
 The settings page JavaScript hardcodes `apiBase = 'http://localhost:8080'`. This should be sourced from `import.meta.env.PUBLIC_API_URL` like other SSR pages. Minor issue — works in dev mode.
 

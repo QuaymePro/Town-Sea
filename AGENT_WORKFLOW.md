@@ -54,3 +54,21 @@ Before reporting "stage complete", always run:
 If the output is non-empty, **push immediately** and re-run to
 confirm empty. This has bitten us multiple times (commits landed
 locally but never pushed, causing drift between local and remote).
+
+## Hotfix additive endpoints (standing rule, codified Stage-12C)
+
+An endpoint added outside a stage's locked endpoint list (precedent:
+`DELETE /api/v1/admin/users/:id` in the Stage-12B hotfix 3) is
+acceptable ONLY when BOTH conditions hold:
+
+1. **Documented justification** — the hotfix report states what the
+   endpoint is for, why it cannot wait for a future stage, and why the
+   alternative (e.g. deactivate-only) was insufficient.
+2. **No existing response shape changes** — the endpoint is purely
+   additive; no existing endpoint's JSON shape, status codes, or
+   semantics may be altered to accommodate it.
+
+Anything beyond additive (schema changes, new middleware, shape
+changes) still requires a proper stage contract. Precedent-by-vibes is
+not authorization: if you cannot write the two-point justification,
+stop and ask.

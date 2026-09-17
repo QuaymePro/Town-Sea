@@ -1,14 +1,15 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// E2E for Town&Sea frontend (Stage-11 setup).
+// E2E for Town&Sea frontend (Stage-11 setup; maintained through Stage-12C).
 //
 // Servers are NOT auto-started: start the backend (:8080) and the
 // frontend (:4321, `npm run dev` or `npm run preview`) yourself, and
-// apply the seed (`go run ./scripts/seed.go`) before running. This
-// matches the local workflow and keeps CI wiring explicit (see the
-// deferred CI-E2E note in e2e/README.md).
+// apply the seed (`go run ./scripts/seed.go`) before running. Start the
+// backend with RATE_LIMIT_LOGIN_PER_MIN=0 (the suite has 14+ logins,
+// over the default 10/min limit). CI runs the same flow in the `e2e`
+// job of .github/workflows/ci.yml (see e2e/README.md).
 //
-//   npm run e2e          # full suite, chromium
+//   npm run e2e          # full suite, chromium only (36 tests)
 //   npm run e2e:headed   # watch it in a real browser window
 //   npm run e2e:ui       # interactive Playwright UI
 export default defineConfig({

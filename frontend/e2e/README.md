@@ -58,12 +58,21 @@ PLAYWRIGHT_API_URL=http://localhost:8080 npm run e2e    # override backend URL
 
 ```
 e2e/
-  playwright.config.ts   # chromium default, mobile disabled, no auto-start
+  playwright.config.ts   # chromium only by default (mobile-chrome commented
+                         # out), serial worker, no auto-start, CI e2e job exists
   helpers/auth.ts        # UI login, admin/agent provisioning, logout
-  tests/search.spec.ts        # Stage-09
-  tests/property-edit.spec.ts # Stage-11A
-  tests/leads.spec.ts         # Stage-11B
+  global-setup.ts        # e2e-* user/property cleanup + profile-agent setup
+  tests/                 # one spec per feature area (~15 specs, 36 chromium
+                         # tests): search, property-edit, leads, saved-searches,
+                         # admin-hub/users/agents/properties/system, share,
+                         # agent-profile, og-metadata, sitemap, agent-settings,
+                         # avatar-upload, agent-profile-polish, agent-directory,
+                         # slug-redirect (+ Stage-12C: landing specs)
 ```
+
+Test count: **36 tests on the default chromium project** (Playwright HTML
+report shows exact per-run counts; mobile-chrome adds a second set when
+re-enabled).
 
 ## CI
 
