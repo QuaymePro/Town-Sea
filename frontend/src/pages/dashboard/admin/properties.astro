@@ -44,6 +44,7 @@ import Layout from '../../../layouts/Layout.astro';
                 <th class="px-4 py-3">Price</th>
                 <th class="px-4 py-3">City</th>
                 <th class="px-4 py-3">Created</th>
+                <th class="px-4 py-3">Featured</th>
                 <th class="px-4 py-3">Actions</th>
               </tr>
             </thead>
@@ -54,9 +55,10 @@ import Layout from '../../../layouts/Layout.astro';
       </div>
     </div>
   </main>
+  <div id="toast" class="hidden"></div>
 
   <script>
-    import { getMe, searchProperties, listAdminAgents, updateProperty, type Property, type PropertyInput, type AdminAgent } from '../../../lib/api';
+    import { getMe, searchProperties, listAdminAgents, updateProperty, featureProperty, unfeatureProperty, type Property, type PropertyInput, type AdminAgent } from '../../../lib/api';
     import { money } from '../../../lib/format';
 
     let all: Property[] = [];
@@ -92,6 +94,12 @@ import Layout from '../../../layouts/Layout.astro';
           <td class="px-4 py-3 text-xs">${money(dp.amount, dp.currency)}</td>
           <td class="px-4 py-3 text-xs">${esc(p.city)}</td>
           <td class="px-4 py-3 text-xs text-neutral-500">${new Date(p.created_at).toLocaleDateString()}</td>
+          <td class="px-4 py-3">
+            <button data-feature="${p.id}" data-next="${p.featured ? 'off' : 'on'}"
+              class="rounded border px-2 py-1 ${p.featured ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-neutral-300'} hover:bg-neutral-50">
+              ${p.featured ? '★ Featured' : 'Feature'}
+            </button>
+          </td>
           <td class="px-4 py-3 text-xs">
             <div class="flex flex-wrap gap-1">
               <a href="/properties/detail?id=${p.id}" class="rounded border border-neutral-300 px-2 py-1 hover:bg-neutral-50">View</a>
@@ -104,6 +112,27 @@ import Layout from '../../../layouts/Layout.astro';
       tbody.querySelectorAll('[data-archive]').forEach((b) =>
         b.addEventListener('click', () => archive((b as HTMLElement).dataset.archive!))
       );
+      tbody.querySelectorAll('[data-feature]').forEach((b) =>
+        b.addEventListener('click', () => toggleFeature((b as HTMLElement).dataset.feature!, (b as HTMLElement).dataset.next === 'off'))
+      );
+    }
+
+    function showToast(message: string, isError = false) {
+      const el = document.getElementById('toast')!;
+      el.textContent = message;
+      el.className = `fixed bottom-4 left-1/2 z-[1200] -translate-x-1/2 rounded-lg px-4 py-2 text-sm font-medium shadow-lg ${isError ? 'bg-red-600 text-white' : 'bg-neutral-900 text-white'}`;
+      window.setTimeout(() => el.classList.add('hidden'), 2500);
+    }
+
+    async function toggleFeature(id: string, setOn: boolean) {
+      try {
+        const result = setOn ? await featureProperty(id) : await unfeatureProperty(id);
+        all = all.map((r) => (r.id === id ? { ...r, featured: result.featured } : r));
+        render();
+        showToast(result.featured ? 'Property featured on the landing page.' : 'Property removed from featured.');
+      } catch (err) {
+        showToast(err instanceof Error && err.message ? err.message : 'Failed to update featured flag.', true);
+      }
     }
 
     function esc(s: string) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
