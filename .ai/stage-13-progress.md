@@ -1,16 +1,20 @@
 # Stage-13 Progress — Deploy Live Demo to Render + Neon (Free Tier)
 
-| Section | Status      | Verified | Commit | Notes |
-|---------|-------------|----------|--------|-------|
-| Recheck | complete    | ✓        | —      | git clean @ 870974f; go build/vet/gofmt clean; unit suite green; npm lint 0 errors; frontend prod build OK |
-| A       | complete    | ✓        | (this) | Stage contract `.ai/stages/13-deploy-free-tier.md` created |
-| B       | complete    | ✓        | (this) | PORT fallback (LISTEN_ADDR→PORT→:8080), CORS_ORIGINS env; live PORT=9999 + ENVIRONMENT=production smoke verified; evil-origin CORS rejected |
-| C       | in-progress | —        | —      | Neon setup docs |
-| D       | pending     | —        | —      | Migration + seed docs |
-| E       | pending     | —        | —      | Render backend docs |
-| F       | pending     | —        | —      | Render frontend docs |
-| G       | pending     | —        | —      | Smoke test checklist (defined in stage doc; live run pending Sleone deploy) |
-| H       | pending     | —        | —      | docs/DEPLOYMENT.md + README |
+| Section | Status   | Verified | Commit  | Notes |
+|---------|----------|----------|---------|-------|
+| Recheck | complete | ✓        | —       | git clean @ 870974f; go build/vet/gofmt clean; unit suite green; npm lint 0 errors; frontend prod build OK |
+| A       | complete | ✓        | 7f3005b | Stage contract `.ai/stages/13-deploy-free-tier.md` created |
+| B       | complete | ✓        | 7f3005b | PORT fallback (LISTEN_ADDR→PORT→:8080), CORS_ORIGINS env; live PORT=9999 + ENVIRONMENT=production smoke verified; evil-origin CORS rejected |
+| C       | complete | ✓ (docs) | d652175 | DEPLOYMENT.md §3 (Neon + PostGIS `CREATE EXTENSION`) |
+| D       | complete | ✓ (docs) | d652175 | DEPLOYMENT.md §4–5 (migrate up + seed + PostGIS trigger verification) |
+| E       | complete | ✓ (docs) | d652175 | DEPLOYMENT.md §6 + §8 backend env table (Go build/start, `/healthz`) |
+| F       | complete | ✓ (docs) | d652175 | DEPLOYMENT.md §7 + §8 frontend table (Node 24, `node ./dist/server/entry.mjs`, build-time vars) |
+| G       | defined  | live PENDING | d652175 | 10-item checklist in DEPLOYMENT.md §10 — live run awaits Sleone's Neon/Render signup + deploy |
+| H       | complete | ✓        | d652175 | DEPLOYMENT.md (13 sections) + README Live Demo + limitations + troubleshooting |
+
+Final verification record: `docs/DEPLOYMENT.md` §13. Integration suite
+(`go test -tags=integration -p 1 ./...`) green. `npm run check` 0 errors.
+Pushed: `d652175` on `origin/main` (`git log origin/main..HEAD` empty).
 
 ## Audit findings (B)
 
@@ -33,3 +37,21 @@
 5. **Backend does not read `SITE_URL`** (master prompt Section-10 listed it
    for the backend service) — the equivalent backend var is `APP_BASE_URL`.
    Documented; no code change.
+6. **Seeder reality check** — `scripts/seed.go` creates admin + client +
+   properties only (no agent users/profiles); docs corrected to match.
+
+## Post-deploy smoke test results (fill in after Sleone deploys)
+
+| # | Check | Result |
+|---|---|---|
+| 1 | `/healthz` 200 | NOT VERIFIED (no deploy yet) |
+| 2 | Landing renders | NOT VERIFIED |
+| 3 | Search results via API | NOT VERIFIED |
+| 4 | Property detail + map | NOT VERIFIED |
+| 5 | Register flow | NOT VERIFIED |
+| 6 | Admin login | NOT VERIFIED |
+| 7 | Client login + saved searches | NOT VERIFIED |
+| 8 | Public inquiry | NOT VERIFIED |
+| 9 | `/agents` page | NOT VERIFIED |
+| 10 | robots.txt + sitemap.xml | NOT VERIFIED |
+
