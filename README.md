@@ -2,6 +2,26 @@
 
 Greenfield rebuild of the Town & Sea luxury real-estate platform for the Monaco market.
 
+## Live Demo
+
+**URLs:** _awaiting deploy — see `docs/DEPLOYMENT.md`; update here once live._
+
+- Frontend: `https://townandsea-web.onrender.com`
+- Backend API: `https://townandsea-api.onrender.com` (health: `/healthz`)
+
+**Demo credentials** (from the seed script):
+
+| Role | Email | Password |
+|---|---|---|
+| Admin | `admin@townsea.com` | `townandseaAD` |
+| Client | `client@townsea.com` | `client123` |
+
+Free-tier notes: the first request after ~15 min idle wakes the server
+(~50s — this looks like a hang, just wait); outbound email is limited to
+the Resend account owner's address (Resend free-tier restriction). Full
+deploy procedure, env var reference, redeploy/rollback, known limitations
+and troubleshooting: **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)**.
+
 ## Architecture
 
 - **Backend**: Go + Echo
