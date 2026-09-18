@@ -40,7 +40,7 @@ const orgJsonLd: Record<string, unknown> = {
   canonical={pageUrl}
   jsonLd={orgJsonLd}
 >
-  <script type="application/ld+json" set:html={JSON.stringify(orgJsonLd)} />
+  {/* Organization JSON-LD is emitted by Layout via the jsonLd prop above. */}
 
   {/* Hero */}
   <section class="relative isolate min-h-[420px] overflow-hidden">

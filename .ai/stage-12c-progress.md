@@ -8,5 +8,5 @@
 | D | complete | ✓ | (pending commit) | SSR landing: hero, featured grid, how-it-works, for-agents, footer; OG from top featured cover |
 | E | complete | ✓ | (pending commit) | 4 stale docs corrected + hotfix-endpoint rule codified in AGENT_WORKFLOW.md |
 | F | complete | ✓ | (pending commit) | jsonOrThrow<T> generic; no any; all 23 call sites typed |
-| G | pending | — | — | 3 E2E specs + run |
+| G | complete | ✓ | (this commit) | 3 E2E specs (8 tests): landing, landing-featured, admin-feature-toggle; full suite 42 passed / 0 failed / 3 skipped |
 

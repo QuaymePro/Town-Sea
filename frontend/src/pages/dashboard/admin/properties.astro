@@ -112,8 +112,9 @@ import Layout from '../../../layouts/Layout.astro';
       tbody.querySelectorAll('[data-archive]').forEach((b) =>
         b.addEventListener('click', () => archive((b as HTMLElement).dataset.archive!))
       );
+      // data-next holds the state the row will move TO ('on' = not yet featured → set it).
       tbody.querySelectorAll('[data-feature]').forEach((b) =>
-        b.addEventListener('click', () => toggleFeature((b as HTMLElement).dataset.feature!, (b as HTMLElement).dataset.next === 'off'))
+        b.addEventListener('click', () => toggleFeature((b as HTMLElement).dataset.feature!, (b as HTMLElement).dataset.next === 'on'))
       );
     }
 
