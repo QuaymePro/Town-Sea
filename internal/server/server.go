@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/labstack/echo/v4"
@@ -72,11 +73,14 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 	e.Use(observe.SentryMiddleware())
 	e.Use(middleware.Secure())
 	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
-		AllowOrigins:     []string{"http://localhost:4321", "http://localhost:3000"},
+		AllowOrigins:     cfg.CORSOrigins,
 		AllowMethods:     corsAllowMethods,
 		AllowHeaders:     []string{"Content-Type", "Authorization"},
 		AllowCredentials: true,
 	}))
+	if !slices.Equal(cfg.CORSOrigins, config.DefaultCORSOrigins) {
+		slog.Info("server: CORS origins configured", "origins", cfg.CORSOrigins)
+	}
 
 	// Health check routes
 	e.GET("/healthz", health.Liveness)

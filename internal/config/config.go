@@ -21,6 +21,11 @@ type Config struct {
 	// Server
 	ListenAddr string
 
+	// Browser origins allowed to call the API cross-origin with
+	// credentials (CORS). Comma-separated CORS_ORIGINS env var;
+	// defaults to local development origins.
+	CORSOrigins []string
+
 	// Database
 	DatabaseURL string
 
@@ -63,11 +68,20 @@ type Config struct {
 	LoginRateLimit int
 }
 
+// DefaultCORSOrigins matches the pre-deploy local development origins.
+// Production deployments must set CORS_ORIGINS to include the public
+// frontend URL (Stage-13).
+var DefaultCORSOrigins = []string{"http://localhost:4321", "http://localhost:3000"}
+
 // Load reads configuration from environment variables.
 // It validates required fields and returns an error for missing values.
 func Load() (*Config, error) {
 	cfg := &Config{
-		ListenAddr:  getEnv("LISTEN_ADDR", ":8080"),
+		// Precedence: LISTEN_ADDR (local .env override) → PORT (host
+		// platforms like Render inject a bare port number; Stage-13)
+		// → :8080 (local bare `go run ./cmd/server`).
+		ListenAddr:  listenAddrFromEnv(),
+		CORSOrigins: getEnvList("CORS_ORIGINS", DefaultCORSOrigins),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		Environment: getEnv("ENVIRONMENT", "development"),
 
@@ -125,6 +139,22 @@ func (c *Config) validate() error {
 	return nil
 }
 
+// listenAddrFromEnv resolves the bind address:
+// LISTEN_ADDR verbatim (local .env) → PORT with a ":" prefix when bare
+// (host platforms like Render inject a bare port number) → ":8080".
+func listenAddrFromEnv() string {
+	if v := os.Getenv("LISTEN_ADDR"); v != "" {
+		return v
+	}
+	if p := os.Getenv("PORT"); p != "" {
+		if !strings.Contains(p, ":") {
+			return ":" + p
+		}
+		return p
+	}
+	return ":8080"
+}
+
 func getEnv(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -139,6 +169,25 @@ func getEnvInt(key string, fallback int) int {
 		}
 	}
 	return fallback
+}
+
+// getEnvList parses a comma-separated env var into a trimmed, non-empty
+// string list. Empty or blank-only values fall back.
+func getEnvList(key string, fallback []string) []string {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback
+	}
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return fallback
+	}
+	return out
 }
 
 // getEnvDuration parses a duration string ("15m", "1h"). Invalid, missing,
