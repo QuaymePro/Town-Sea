@@ -22,7 +22,6 @@ export default defineConfig({
         !page.includes('/properties/new'),
     }),
   ],
-  // static (default): SSR opt-in per page via `export const prerender = false`
   output: 'static',
   adapter: node({
     mode: 'standalone',
@@ -34,14 +33,14 @@ export default defineConfig({
   vite: {
     server: {
       allowedHosts: [
-        '.trycloudflare.com'
+        '.trycloudflare.com',
       ],
-    },
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
+      proxy: {
+        '/api': {
+          target: 'http://localhost:8080',
+          changeOrigin: true,
+        },
       },
     },
-  }
+  },
 });
