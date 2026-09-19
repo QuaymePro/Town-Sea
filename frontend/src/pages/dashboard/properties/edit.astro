@@ -396,11 +396,9 @@ import PropertyForm from '../../../components/PropertyForm.astro';
         document.getElementById('sub')!.textContent = '';
         return;
       }
+      // Stage-14A: cross-role access renders the 404 experience.
       if (me.role !== 'agent' && me.role !== 'admin') {
-        show('auth-note');
-        document.getElementById('auth-note')!.innerHTML =
-          'An <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account is required to edit listings.';
-        document.getElementById('sub')!.textContent = '';
+        location.replace('/404');
         return;
       }
       let p: Property;

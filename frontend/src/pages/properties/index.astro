@@ -30,7 +30,9 @@ import Layout from '../../layouts/Layout.astro';
 
       <div class="mt-4 flex gap-3 text-sm">
         <a href="/" class="text-neutral-500 hover:text-neutral-700">← Home</a>
-        <a href="/properties/new" class="font-medium text-neutral-900 underline">List a property (agent)</a>
+        <!-- Stage-14A: role-gated (agent/admin). Hidden by default; un-hidden
+             by the auth check below — never visible to clients/anonymous. -->
+        <a id="list-a-property" href="/properties/new" class="hidden font-medium text-neutral-900 underline">List a property (agent)</a>
       </div>
 
       <!-- Mobile toolbar -->
@@ -615,8 +617,13 @@ import Layout from '../../layouts/Layout.astro';
     });
 
     readURL();
+    // Stage-14A: role-gated UI. "Save this search" needs any signed-in
+    // user; "List a property" is agent/admin only.
     getMe().then((me) => {
       if (me) saveBtn.classList.remove('hidden');
+      if (me && (me.role === 'agent' || me.role === 'admin')) {
+        document.getElementById('list-a-property')!.classList.remove('hidden');
+      }
     });
     try {
       mapCtl = createMap(document.getElementById('map')!);

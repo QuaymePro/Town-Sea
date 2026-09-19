@@ -117,10 +117,9 @@ import PropertyForm from '../../../components/PropertyForm.astro';
         document.getElementById('auth-note')!.classList.remove('hidden');
         return;
       }
+      // Stage-14A: cross-role access renders the 404 experience.
       if (me.role !== 'agent' && me.role !== 'admin') {
-        document.getElementById('auth-note')!.classList.remove('hidden');
-        document.getElementById('auth-note')!.innerHTML =
-          'An <span class="font-medium">agent</span> or <span class="font-medium">admin</span> account is required to create listings.';
+        location.replace('/404');
         return;
       }
       document.getElementById('creator')!.classList.remove('hidden');

@@ -173,8 +173,13 @@ import Layout from '../../../layouts/Layout.astro';
 
     async function load() {
       const me = await getMe();
-      if (!me || me.role !== 'admin') {
+      if (!me) {
         document.getElementById('auth-note')!.classList.remove('hidden');
+        return;
+      }
+      // Stage-14A: cross-role access renders the 404 experience.
+      if (me.role !== 'admin') {
+        location.replace('/404');
         return;
       }
       meId = me.id;

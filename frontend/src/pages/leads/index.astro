@@ -37,6 +37,11 @@ import Layout from '../../layouts/Layout.astro';
         const meData = await me.json();
         statusEl.textContent = `Signed in as ${meData.user.name} — role: ${meData.user.role}`;
         statusEl.className = 'mt-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700';
+        // Stage-14A: cross-role access renders the 404 experience.
+        if (meData.user.role !== 'agent' && meData.user.role !== 'admin') {
+          location.replace('/404');
+          return;
+        }
 
         const res = await fetch(`${apiBase}/api/v1/leads`, { credentials: 'include' });
         if (res.status === 403) throw new Error('Your role cannot view leads.');

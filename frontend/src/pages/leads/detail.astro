@@ -64,6 +64,11 @@ import Layout from '../../layouts/Layout.astro';
         const me = await fetch(`${apiBase}/api/v1/auth/me`, { credentials: 'include' });
         if (me.ok) {
           const meData = await me.json();
+          // Stage-14A: cross-role access renders the 404 experience.
+          if (meData.user.role !== 'agent' && meData.user.role !== 'admin') {
+            location.replace('/404');
+            return;
+          }
           isAdmin = meData.user.role === 'admin';
         }
         const res = await fetch(`${apiBase}/api/v1/leads/${id}`, { credentials: 'include' });
