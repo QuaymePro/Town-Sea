@@ -1,0 +1,41 @@
+# Town&Sea backend (Go API) — systemd unit for a generic Linux VM.
+# Installed by deploy/setup.sh; kept in-repo as the source of truth.
+#
+# The backend binds 127.0.0.1 only: nginx reverse-proxies /api/ and
+# /healthz to it, so nothing else can reach it directly.
+
+[Unit]
+Description=Town&Sea backend API (Go/Echo)
+Documentation=file:///opt/townandsea/docs/DEPLOYMENT.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=townandsea
+Group=townandsea
+WorkingDirectory=/opt/townandsea
+
+# Secrets and deployment settings (DATABASE_URL, SMTP_*, STORAGE_*, ...)
+# live in this root-owned file, never in the repo.
+EnvironmentFile=/etc/townandsea/backend.env
+
+# Bind loopback only — nginx is the only client.
+Environment=LISTEN_ADDR=127.0.0.1:8080
+# ENVIRONMENT=production turns on Secure session cookies and is validated
+# at startup (fail-fast). Set it in backend.env, not here, so it is
+# reviewed next to the rest of the deployment config.
+
+ExecStart=/opt/townandsea/server
+Restart=on-failure
+RestartSec=5
+
+# Free-VM-friendly hardening (safe: the app needs no special privileges)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/townandsea
+
+[Install]
+WantedBy=multi-user.target

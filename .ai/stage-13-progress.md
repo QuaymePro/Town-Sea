@@ -55,3 +55,23 @@ Pushed: `d652175` on `origin/main` (`git log origin/main..HEAD` empty).
 | 9 | `/agents` page | NOT VERIFIED |
 | 10 | robots.txt + sitemap.xml | NOT VERIFIED |
 
+## Stage-13B — PaaS blocked → generic-VM deploy pack (2026-09-18)
+
+Render signup now requires credit-card verification (Verve not accepted);
+Fly/Koyeb/Railway also unusable without cards or without free tiers.
+Full write-up: `docs/DEPLOYMENT-BLOCKER.md`. Per explicit instruction,
+the Stage-13 "no nginx/self-hosted VPS" restriction is superseded for the
+deployment path only. **No application code changed.**
+
+| Deliverable | Status | Verified |
+|---|---|---|
+| `deploy/systemd/townandsea-backend.service` | created | syntax reviewed; live systemd NOT VERIFIED (Windows host) |
+| `deploy/systemd/townandsea-frontend.service` | created | same |
+| `deploy/nginx/townandsea.conf` | created | live nginx -t NOT VERIFIED (no Linux host in agent env) |
+| `deploy/setup.sh` | created | `bash -n` syntax check (see verification record) |
+| `deploy/README.md` | created | — |
+| `docs/DEPLOYMENT-BLOCKER.md` | created | — |
+| README Live Demo | updated to honest blocked status | — |
+| `docs/DEPLOYMENT.md` | status banner added | — |
+
+

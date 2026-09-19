@@ -4,23 +4,28 @@ Greenfield rebuild of the Town & Sea luxury real-estate platform for the Monaco 
 
 ## Live Demo
 
-**URLs:** _awaiting deploy — see `docs/DEPLOYMENT.md`; update here once live._
+**Status: BLOCKED on hosting** — see [`docs/DEPLOYMENT-BLOCKER.md`](docs/DEPLOYMENT-BLOCKER.md).
+Render's free tier now requires credit-card verification, and no accepted
+card is available; all other no-card PaaS options require cards or have
+closed their free tiers. **The software is deploy-ready** — the code is
+not the blocker.
 
-- Frontend: `https://townandsea-web.onrender.com`
-- Backend API: `https://townandsea-api.onrender.com` (health: `/healthz`)
+| Path | Status | How |
+|---|---|---|
+| Render + Neon (as planned) | ⛔ blocked on card verification | `docs/DEPLOYMENT.md` — resume as written once a virtual card is available |
+| Any Linux VM (self-hosted) | ✅ **ready now** | `deploy/setup.sh` — walkthrough in [`deploy/README.md`](deploy/README.md) |
+| Live demo on a call (temporary URL) | ✅ ready now | Cloudflare Tunnel quick tunnel — steps in `docs/DEPLOYMENT-BLOCKER.md` §3.3 |
 
-**Demo credentials** (from the seed script):
+**Demo credentials** (from the seed script, once any deployment runs):
 
 | Role | Email | Password |
 |---|---|---|
 | Admin | `admin@townsea.com` | `townandseaAD` |
 | Client | `client@townsea.com` | `client123` |
 
-Free-tier notes: the first request after ~15 min idle wakes the server
-(~50s — this looks like a hang, just wait); outbound email is limited to
-the Resend account owner's address (Resend free-tier restriction). Full
-deploy procedure, env var reference, redeploy/rollback, known limitations
-and troubleshooting: **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)**.
+Known constraints regardless of host: outbound email reaches only the
+Resend account owner's address (Resend free-tier restriction); media must
+live in a public-read bucket (see `docs/DEPLOYMENT.md` §11).
 
 ## Architecture
 

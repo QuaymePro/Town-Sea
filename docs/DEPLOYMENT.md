@@ -1,5 +1,12 @@
 # Deployment Guide — Town&Sea on Render + Neon (Free Tier)
 
+> **STATUS (Stage-13B): BLOCKED.** Render now requires credit-card
+> verification for free services and no accepted card is available —
+> details and alternatives in `docs/DEPLOYMENT-BLOCKER.md`. This guide
+> remains the procedure to resume as written once hosting is unblocked;
+> for hosting on your own Linux VM right now, use `deploy/setup.sh`
+> (walkthrough: `deploy/README.md`).
+
 Stage-13. Total infrastructure cost: **$0/month**. No credit card required
 for Neon or Render free tiers.
 
@@ -86,7 +93,7 @@ migrate -version
 # 2. Run all migrations UP against Neon
 #    (paste YOUR Neon connection string; keep sslmode=require)
 migrate -path db/migrations \
-  -database "postgresql://townandsea_owner:npg_XXXX@ep-cool-name...neon.tech/townandsea?sslmode=require" \
+  -database "postgresql://neondb_owner:npg_1rjbPl0pxCzT@ep-red-frost-b29c8x5h-pooler.c-6.eu-central-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require" \
   up
 
 # 3. Confirm the current version (should be the latest: 000015)

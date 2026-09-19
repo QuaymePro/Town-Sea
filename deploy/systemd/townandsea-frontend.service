@@ -1,0 +1,39 @@
+# Town&Sea frontend (Astro SSR, @astrojs/node standalone) — systemd unit.
+# Installed by deploy/setup.sh; kept in-repo as the source of truth.
+#
+# Serves on 127.0.0.1:4321 only; nginx is the public face.
+
+[Unit]
+Description=Town&Sea frontend (Astro SSR on Node)
+Documentation=file:///opt/townandsea/docs/DEPLOYMENT.md
+After=network-online.target townandsea-backend.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=townandsea
+Group=townandsea
+WorkingDirectory=/opt/townandsea/frontend
+
+# The standalone node server reads HOST/PORT env vars.
+Environment=HOST=127.0.0.1
+Environment=PORT=4321
+Environment=NODE_ENV=production
+
+# NOTE: PUBLIC_API_URL and SITE_URL are BUILD-TIME variables (Vite bakes
+# them into dist/). They belong in the shell environment when running
+# `npm run build` (deploy/setup.sh does this) — changing them requires a
+# rebuild, not a restart.
+
+ExecStart=/usr/bin/node ./dist/server/entry.mjs
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/townandsea/frontend
+
+[Install]
+WantedBy=multi-user.target
