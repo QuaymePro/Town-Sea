@@ -115,7 +115,7 @@ import Layout from '../../../layouts/Layout.astro';
         return;
       }
       try {
-        const API = (import.meta as any).env?.PUBLIC_API_URL || 'http://localhost:8080';
+        const API = (import.meta as any).env?.PUBLIC_API_URL || '';
         const res = await fetch(`${API}/api/v1/admin/system`, { credentials: 'include' });
         if (!res.ok) throw new Error('Failed to load system info.');
         const info: SystemInfo = await res.json();

@@ -3,7 +3,7 @@
 
 // Vite injects PUBLIC_* env vars onto import.meta.env; typed inline so eslint stays clean.
 export const apiBase: string =
-  (import.meta as { env?: { PUBLIC_API_URL?: string } }).env?.PUBLIC_API_URL || 'http://localhost:8080';
+  (import.meta as { env?: { PUBLIC_API_URL?: string } }).env?.PUBLIC_API_URL || '';
 
 export interface DisplayPrice {
   amount: number;

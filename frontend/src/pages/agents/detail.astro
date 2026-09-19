@@ -4,7 +4,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 
-const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+const apiBase = import.meta.env.PUBLIC_API_URL || '';
 const slug = Astro.url.searchParams.get('slug') || '';
 
 let agent: any = null;

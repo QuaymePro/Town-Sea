@@ -4,7 +4,7 @@ export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
 
-const apiBase = import.meta.env.PUBLIC_API_URL || 'http://localhost:8080';
+const apiBase = import.meta.env.PUBLIC_API_URL || '';
 const page = parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const q = Astro.url.searchParams.get('q') || '';
 const limit = 24;
