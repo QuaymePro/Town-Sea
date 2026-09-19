@@ -33,7 +33,9 @@ export default defineConfig({
   },
   vite: {
     server: {
-      port: 4321,
+      allowedHosts: [
+        '.trycloudflare.com'
+      ],
     },
-  },
+  }
 });
