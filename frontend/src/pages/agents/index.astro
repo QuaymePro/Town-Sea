@@ -3,8 +3,8 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
+import { ssrApiUrl } from '../../lib/ssr';
 
-const apiBase = import.meta.env.PUBLIC_API_URL || '';
 const page = parseInt(Astro.url.searchParams.get('page') || '1', 10);
 const q = Astro.url.searchParams.get('q') || '';
 const limit = 24;
@@ -17,7 +17,7 @@ let errorMsg = '';
 try {
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   if (q) params.set('q', q);
-  const res = await fetch(`${apiBase}/api/v1/agents?${params}`);
+  const res = await fetch(`${ssrApiUrl()}/api/v1/agents?${params}`);
   if (res.ok) {
     const data = await res.json();
     agents = data.agents || [];

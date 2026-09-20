@@ -3,8 +3,13 @@
 export const prerender = false;
 
 import Layout from '../../layouts/Layout.astro';
+import { ssrApiUrl } from '../../lib/ssr';
 
+// Server-side fetch base (absolute backend URL). The client script below
+// keeps its own RELATIVE apiBase via define:vars — never pass ssrApiUrl()
+// into the browser.
 const apiBase = import.meta.env.PUBLIC_API_URL || '';
+const ssrBase = ssrApiUrl();
 const id = Astro.url.searchParams.get('id') || '';
 
 let property: any = null;
@@ -12,7 +17,7 @@ let errorMsg = '';
 
 if (id) {
   try {
-    const res = await fetch(`${apiBase}/api/v1/properties/${id}`);
+    const res = await fetch(`${ssrBase}/api/v1/properties/${id}`);
     if (res.ok) {
       property = await res.json();
     } else if (res.status === 404) {

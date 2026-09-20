@@ -1,9 +1,20 @@
 // Shared API client for Town&Sea pages. Vanilla fetch against the Go backend.
 // Endpoint shapes mirror the Stage-02/03/05 handlers; no backend change needed.
+//
+// apiBase is CONTEXT-AWARE (Stage-14B):
+// - Server side (Astro SSR frontmatter): the Astro Node server has no /api
+//   routes and cannot proxy to itself, so fetches need the backend's
+//   ABSOLUTE URL (SSR_API_URL, default http://localhost:8080). See lib/ssr.ts.
+// - Browser: PUBLIC_API_URL if set, else '' (relative) — same-origin in
+//   production, Vite dev proxy (/api → :8080) in development/tunnel.
+// The SSR branch is dead code in the browser bundle (import.meta.env.SSR is
+// statically false there), so SSR_API_URL never reaches the browser.
+import { ssrApiUrl } from './ssr';
 
-// Vite injects PUBLIC_* env vars onto import.meta.env; typed inline so eslint stays clean.
 export const apiBase: string =
-  (import.meta as { env?: { PUBLIC_API_URL?: string } }).env?.PUBLIC_API_URL || '';
+  import.meta.env.SSR
+    ? ssrApiUrl()
+    : (import.meta as { env?: { PUBLIC_API_URL?: string } }).env?.PUBLIC_API_URL || '';
 
 export interface DisplayPrice {
   amount: number;
