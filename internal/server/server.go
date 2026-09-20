@@ -311,6 +311,14 @@ func newStorageFromConfig(cfg *config.Config) storage.Storage {
 		slog.Warn("server: storage disabled", "error", err.Error())
 		return storage.Disabled{}
 	}
+	// Stage-15: make the media-URL policy explicit at startup — a private
+	// bucket (no public base URL) serves presigned, expiring URLs.
+	if cfg.StoragePublicURL == "" {
+		slog.Info("server: media served via presigned URLs (private bucket)",
+			"ttl", cfg.SignedURLTTL.String(), "og_ttl", cfg.SignedURLTTLOG.String())
+	} else {
+		slog.Info("server: media served via public base URL", "public_base_url", cfg.StoragePublicURL)
+	}
 	return s3c
 }
 

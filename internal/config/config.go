@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/townandsea/townandsea/internal/storage"
 )
 
 // Config holds all application configuration.
@@ -40,8 +42,16 @@ type Config struct {
 	StorageKey      string
 	StorageSecret   string
 	// Public base URL objects are served from, e.g. https://media.example.com
-	// or https://<bucket>.r2.dev. No trailing slash.
+	// or https://<bucket>.r2.dev. No trailing slash. Empty means the bucket is
+	// PRIVATE and media URLs are presigned instead (Stage-15).
 	StoragePublicURL string
+	// Media URL lifetimes, used only when StoragePublicURL is empty (private
+	// bucket). SIGNED_URL_TTL (default 1h) applies to ordinary page URLs;
+	// SIGNED_URL_TTL_OG (default 168h — the SigV4 maximum) applies to the
+	// crawler/OG fetches (?og=1). Invalid or non-positive values warn and
+	// fall back to the defaults.
+	SignedURLTTL   time.Duration
+	SignedURLTTLOG time.Duration
 
 	// Outbound email (generic SMTP relay: SendGrid, Postmark, Resend,
 	// Mailgun, SES, ...). Empty Host means the notification processor
@@ -92,6 +102,9 @@ func Load() (*Config, error) {
 		StorageSecret:    os.Getenv("STORAGE_SECRET_KEY"),
 		StoragePublicURL: strings.TrimSuffix(os.Getenv("STORAGE_PUBLIC_BASE_URL"), "/"),
 
+		SignedURLTTL:   getEnvDuration("SIGNED_URL_TTL", storage.DefaultSignedURLTTL),
+		SignedURLTTLOG: getEnvDuration("SIGNED_URL_TTL_OG", storage.DefaultSignedURLTTLOG),
+
 		SMTPHost:        os.Getenv("SMTP_HOST"),
 		SMTPPort:        getEnvInt("SMTP_PORT", 587),
 		SMTPUsername:    os.Getenv("SMTP_USERNAME"),
@@ -137,6 +150,17 @@ func (c *Config) validate() error {
 	}
 
 	return nil
+}
+
+// URLResolver builds the storage key→URL resolver for this configuration.
+// A public base URL means plain public URLs (Stage-06 behaviour); an empty one
+// means presigned URLs with the configured TTLs (Stage-15). Nil-safe so handler
+// constructors tolerate a nil Config (unit-test wiring).
+func (c *Config) URLResolver(st storage.Storage) *storage.URLResolver {
+	if c == nil {
+		return storage.NewURLResolver(st, "", 0, 0)
+	}
+	return storage.NewURLResolver(st, c.StoragePublicURL, c.SignedURLTTL, c.SignedURLTTLOG)
 }
 
 // listenAddrFromEnv resolves the bind address:

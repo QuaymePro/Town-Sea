@@ -4,6 +4,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/townandsea/townandsea/internal/config"
 )
@@ -129,5 +130,64 @@ func TestLoad_CorsOriginsDefault(t *testing.T) {
 	}
 	if !slices.Equal(cfg.CORSOrigins, config.DefaultCORSOrigins) {
 		t.Errorf("expected default CORS origins %v, got %v", config.DefaultCORSOrigins, cfg.CORSOrigins)
+	}
+}
+
+// Stage-15: signed-URL lifetimes default to 1h / 168h.
+func TestLoad_SignedURLTTLDefaults(t *testing.T) {
+	os.Clearenv()
+	os.Setenv("DATABASE_URL", "postgres://localhost:5432/test?sslmode=disable")
+	defer os.Clearenv()
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.SignedURLTTL != time.Hour {
+		t.Errorf("expected default SignedURLTTL 1h, got %s", cfg.SignedURLTTL)
+	}
+	if cfg.SignedURLTTLOG != 168*time.Hour {
+		t.Errorf("expected default SignedURLTTLOG 168h, got %s", cfg.SignedURLTTLOG)
+	}
+}
+
+// Stage-15: SIGNED_URL_TTL / SIGNED_URL_TTL_OG override the defaults.
+func TestLoad_SignedURLTTLOverrides(t *testing.T) {
+	os.Clearenv()
+	os.Setenv("DATABASE_URL", "postgres://localhost:5432/test?sslmode=disable")
+	os.Setenv("SIGNED_URL_TTL", "15m")
+	os.Setenv("SIGNED_URL_TTL_OG", "72h")
+	defer os.Clearenv()
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.SignedURLTTL != 15*time.Minute {
+		t.Errorf("expected SignedURLTTL 15m, got %s", cfg.SignedURLTTL)
+	}
+	if cfg.SignedURLTTLOG != 72*time.Hour {
+		t.Errorf("expected SignedURLTTLOG 72h, got %s", cfg.SignedURLTTLOG)
+	}
+}
+
+// Stage-15: invalid (or non-positive) values WARN and fall back to defaults —
+// a typo must never produce instant-expiry URLs.
+func TestLoad_SignedURLTTLInvalidFallsBack(t *testing.T) {
+	os.Clearenv()
+	os.Setenv("DATABASE_URL", "postgres://localhost:5432/test?sslmode=disable")
+	os.Setenv("SIGNED_URL_TTL", "not-a-duration")
+	os.Setenv("SIGNED_URL_TTL_OG", "-5h")
+	defer os.Clearenv()
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.SignedURLTTL != time.Hour {
+		t.Errorf("expected fallback SignedURLTTL 1h, got %s", cfg.SignedURLTTL)
+	}
+	if cfg.SignedURLTTLOG != 168*time.Hour {
+		t.Errorf("expected fallback SignedURLTTLOG 168h, got %s", cfg.SignedURLTTLOG)
 	}
 }
