@@ -11,6 +11,31 @@ field is `>=20.0.0` (accepts 24). There is no `.nvmrc` or
 `.node-version` file — if you use nvm, run `nvm use 24` to stay
 aligned with CI.
 
+## Frontend (Astro SSR) — two URLs, two contexts
+
+There are **two** API base URLs for the frontend, because server-side
+fetches and browser fetches run in different contexts:
+
+- **`PUBLIC_API_URL`** (browser-only, build-time) — used by client-side JS
+  (in `<script>` blocks and event handlers). **Leave empty (`""`)** so
+  browser fetches are relative (same-origin in production); the Vite dev
+  proxy (`/api` → `http://localhost:8080`) handles local/tunnel access.
+- **`SSR_API_URL`** (server-only, runtime) — used **only** by Astro SSR
+  frontmatter (`prerender = false` pages) to fetch backend data at request
+  time. The Astro Node server has no `/api` routes and cannot proxy to
+  itself, so this must be an **absolute** URL. Defaults to
+  `http://localhost:8080` in `frontend/src/lib/ssr.ts`; set it to the
+  backend's real URL in production. It is never imported in client-side
+  scripts (the `import.meta.env.SSR` guard in `lib/api.ts` ensures the SSR
+  branch is dead code in the browser bundle).
+
+```bash
+# Local dev (default): SSR_API_URL=http://localhost:8080 is used automatically.
+# CI / production:    set SSR_API_URL to the backend URL, PUBLIC_API_URL="".
+SSR_API_URL=http://localhost:8080
+PUBLIC_API_URL=http://localhost:8080   # leave empty; Vite proxy handles /api
+```
+
 ## Backend (`go run ./cmd/server`)
 
 The server auto-loads `.env` from the repo root via

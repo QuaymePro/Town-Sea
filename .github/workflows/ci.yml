@@ -184,6 +184,13 @@ jobs:
       - name: Start frontend dev server
         working-directory: frontend
         shell: bash
+        env:
+          # Stage-14B: SSR pages fetch from the backend via an absolute URL.
+          # PUBLIC_API_URL="" keeps browser fetches relative (Vite dev proxy);
+          # SSR_API_URL gives the Astro Node server a real backend target.
+          PUBLIC_API_URL: ""
+          SSR_API_URL: http://127.0.0.1:8080
+          SITE_URL: http://localhost:4321
         run: |
           npm run dev &
           for i in $(seq 1 30); do
@@ -194,6 +201,18 @@ jobs:
             echo "Waiting for frontend... ($i/30)"
             sleep 2
           done
+
+      - name: Verify backend + frontend + SSR fetch wired
+        run: |
+          curl --fail http://127.0.0.1:8080/healthz
+          curl --fail http://127.0.0.1:4321
+          curl --fail "http://127.0.0.1:8080/api/v1/properties?limit=1"
+          # Fetch a real property id from the seeded API, then confirm the
+          # SSR property-detail page renders server-side (no client hydration
+          # needed) by checking for an og:title meta tag in the response.
+          PID=$(curl -s "http://127.0.0.1:8080/api/v1/properties?limit=1" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
+          echo "SSR property id: $PID"
+          curl -s "http://127.0.0.1:4321/properties/detail?id=$PID" | grep -q 'og:title' && echo "SSR detail page: ok" || (echo "SSR detail page: no og:title" && exit 1)
 
       - name: Run E2E tests
         run: npm run e2e
