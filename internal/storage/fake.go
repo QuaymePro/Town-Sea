@@ -3,8 +3,10 @@ package storage
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"sync"
+	"time"
 )
 
 // Fake is a map-backed Storage for tests. No network, fully deterministic.
@@ -52,6 +54,17 @@ func (f *Fake) URL(key string) string {
 	return f.BaseURL + "/" + key
 }
 
+// SignedURL returns a deterministic, obviously-fake presigned URL. The TTL is
+// embedded so tests can assert which lifetime a response used (standard vs
+// ?og=1). No network, no signature — tests should never depend on a real
+// signature, only on the fact that a signed URL was produced.
+func (f *Fake) SignedURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	if key == "" {
+		return "", fmt.Errorf("fake storage: empty key")
+	}
+	return fmt.Sprintf("mock-signed://%s?ttl=%s", key, ttl), nil
+}
+
 // Disabled always fails with ErrDisabled. Wired when no bucket is configured
 // so uploads fail loudly as 501 instead of attempting real network calls.
 type Disabled struct{}
@@ -63,3 +76,7 @@ func (Disabled) Put(ctx context.Context, key string, body io.Reader, contentType
 func (Disabled) Delete(ctx context.Context, key string) error { return ErrDisabled }
 
 func (Disabled) URL(key string) string { return "" }
+
+func (Disabled) SignedURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	return "", ErrDisabled
+}

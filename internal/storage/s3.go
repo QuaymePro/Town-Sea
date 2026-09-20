@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -23,14 +24,16 @@ type S3Config struct {
 
 // S3 is the production Storage implementation. Provider-agnostic by design:
 // custom endpoint + forced path-style addressing work against AWS S3,
-// Cloudflare R2, MinIO, and similar. Deliberately NO ACL header on upload
-// (R2 rejects ACLs; S3 buckets with Object Ownership enforced do too) —
-// public readability comes from bucket-level configuration, documented in
-// docs/storage.md. No presigning, no versioning, no other AWS-only features.
+// Cloudflare R2, Backblaze B2, MinIO, and similar. Deliberately NO ACL header
+// on upload (R2 rejects ACLs; S3 buckets with Object Ownership enforced do
+// too) — public readability comes from bucket-level configuration, documented
+// in docs/storage.md. Stage-15 adds GET presigning so a PRIVATE bucket can
+// serve media (no public base URL configured); no other AWS-only features.
 type S3 struct {
-	client *s3.Client
-	bucket string
-	public string
+	client  *s3.Client
+	presign *s3.PresignClient
+	bucket  string
+	public  string
 }
 
 // NewS3 builds the client. Empty bucket is a programmer error here — callers
@@ -56,10 +59,12 @@ func NewS3(cfg S3Config) (*S3, error) {
 			o.BaseEndpoint = &endpoint
 		})
 	}
+	client := s3.NewFromConfig(awsCfg, opts...)
 	return &S3{
-		client: s3.NewFromConfig(awsCfg, opts...),
-		bucket: cfg.Bucket,
-		public: strings.TrimSuffix(cfg.PublicURL, "/"),
+		client:  client,
+		presign: s3.NewPresignClient(client),
+		bucket:  cfg.Bucket,
+		public:  strings.TrimSuffix(cfg.PublicURL, "/"),
 	}, nil
 }
 
@@ -90,4 +95,25 @@ func (s *S3) URL(key string) string {
 		return key
 	}
 	return s.public + "/" + key
+}
+
+// SignedURL presigns a GET for key. The result carries SigV4 query parameters
+// (X-Amz-Algorithm, X-Amz-Credential, X-Amz-Date, X-Amz-Expires,
+// X-Amz-SignedHeaders, X-Amz-Signature) against the configured endpoint and
+// path-style bucket, so it works unchanged for AWS S3, R2, B2, and MinIO.
+// Purely local: no request is made to the storage provider.
+func (s *S3) SignedURL(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	if key == "" {
+		return "", fmt.Errorf("storage sign: empty key")
+	}
+	req, err := s.presign.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: &s.bucket,
+		Key:    &key,
+	}, func(o *s3.PresignOptions) {
+		o.Expires = ttl
+	})
+	if err != nil {
+		return "", fmt.Errorf("storage sign %s: %w", key, err)
+	}
+	return req.URL, nil
 }

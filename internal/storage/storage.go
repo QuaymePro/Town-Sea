@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 )
 
 // ErrDisabled is returned when no bucket is configured. Handlers map it to
@@ -24,4 +25,8 @@ type Storage interface {
 	Delete(ctx context.Context, key string) error
 	// URL returns the public URL for key without any network call.
 	URL(key string) string
+	// SignedURL returns a presigned GET URL for key, valid for ttl. Private
+	// buckets (no public base URL) use this instead of URL. Signing is a
+	// local cryptographic operation — no network call.
+	SignedURL(ctx context.Context, key string, ttl time.Duration) (string, error)
 }
