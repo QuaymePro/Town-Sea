@@ -1,5 +1,5 @@
 import { test, expect, request as newRequest } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD } from '../helpers/auth';
+import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, apiLoginAsAdmin } from '../helpers/auth';
 
 test('settings page loads for authenticated user', async ({ page }) => {
   // Login as admin
@@ -26,9 +26,7 @@ test('agent can update bio and social links', async ({ page }) => {
   const email = `e2e-settings-${tag}@example.com`;
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
       data: { email, password: 'password123', name: `E2E Settings Agent ${tag}`, role: 'agent' },
     });
@@ -59,9 +57,7 @@ test('slug change shows warning modal', async ({ page }) => {
   const email = `e2e-slug-${tag}@example.com`;
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
       data: { email, password: 'password123', name: `E2E Slug Agent ${tag}`, role: 'agent' },
     });

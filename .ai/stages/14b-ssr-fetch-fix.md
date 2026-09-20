@@ -1,6 +1,6 @@
 # Stage-14B — SSR Fetch Regression Fix (SSR_API_URL)
 
-**Status:** in-progress
+**Status:** complete
 **Predecessor:** 14A (the 12 pre-existing E2E failures baselined there are
 this stage's target).
 
@@ -48,9 +48,21 @@ Root `.env.example` + `ENVIRONMENT_SETUP.md`: two-URL pattern.
 ## E. Verification
 - Baseline: 14A full-suite run at this exact code state — 38 passed /
   12 failed / 3 skipped (recorded in stage-14a-progress.md).
-- Post-fix: full E2E green (only the 3 config-skipped mobile tests
-  remain skipped); curl checks per Section 9; client bundle grep proves
-  no SSR_API_URL leak; `*.go` diff empty.
+- Post-fix (A–D): 45 passed / 5 failed / 3 skipped — the SSR regressions
+  are gone; the 5 stragglers turned out to be **login rate limiting**
+  (local backend default 10/min vs 20+ suite logins), not SSR.
+- E+ hardening: auth helpers retry 429s and every login call site in
+  `e2e/` now goes through `helpers/auth.ts` — including
+  `helpers/provision.ts` and `global-setup.ts`; the 2 specs that owned
+  the last failures (`agent-settings`, `slug-redirect`) were migrated too.
+  Final: **50 passed / 0 failed / 3 skipped** in 2.2m, measured against a
+  backend WITH rate limiting enabled (harsher than CI, which disables it).
+- Local helper `smoke_check.py` (untracked, stdlib only): 14/14 (healthz,
+  landing featured grid,
+  property-detail OG/canonical/JSON-LD, agent-detail name + JSON-LD,
+  `SSR_API_URL` client-bundle leak guard).
+- Frontend CI parity: `npm run check` 0 errors, `npm run lint` clean,
+  `npm run build` OK. `*.go` diff empty.
 
 ## Progress
 `.ai/stage-14b-progress.md`.

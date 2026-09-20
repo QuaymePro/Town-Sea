@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test, type APIRequestContext } from '@playwright/test';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, API_BASE, loginAsAdmin } from '../helpers/auth';
+import { API_BASE, apiLoginAsAdmin, loginAsAdmin } from '../helpers/auth';
 
 // Stage-12C: admin featured toggle on /dashboard/admin/properties.
 // Toggling on → property appears on the landing grid with the ★ badge;
@@ -9,10 +9,7 @@ let api: APIRequestContext;
 
 test.beforeAll(async () => {
   api = await pwRequest.newContext();
-  const login = await api.post(`${API_BASE}/api/v1/auth/login`, {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  if (login.status() !== 200) throw new Error(`admin login failed: ${login.status()}`);
+  await apiLoginAsAdmin(api);
 });
 
 test.afterAll(async () => {

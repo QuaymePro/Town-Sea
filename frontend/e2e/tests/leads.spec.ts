@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAs, loginAsAgent, loginAsAdmin, logout, API_BASE } from '../helpers/auth';
+import { loginAs, loginAsAgent, loginAsAdmin, logout, API_BASE, apiLoginOrThrow } from '../helpers/auth';
 
 // Stage-11B flows. Creates its own property + inquiries with unique
 // emails (lead dedup is by email — never reuse addresses across runs).
@@ -95,9 +95,7 @@ test('cross-agent lead detail shows not-found (403 mapped)', async ({ page, requ
   await expect(page.getByText('Lead not found')).toBeVisible();
 
   // Cleanup as A (fresh API login — request context currently holds B).
-  await request.post(`${API_BASE}/api/v1/auth/login`, {
-    data: { email: `e2e-agent-x-a-${stamp}@example.com`, password: 'password123' },
-  });
+  await apiLoginOrThrow(request, `e2e-agent-x-a-${stamp}@example.com`, 'password123', 'agent A');
   const del = await request.delete(`${API_BASE}/api/v1/properties/${prop.id}`);
   expect(del.status()).toBe(200);
 });

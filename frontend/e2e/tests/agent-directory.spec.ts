@@ -1,5 +1,5 @@
 import { test, expect, request as newRequest } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD } from '../helpers/auth';
+import { API_BASE, apiLoginAsAdmin } from '../helpers/auth';
 
 test('agent directory page loads and shows agents', async ({ page }) => {
   await page.goto('/agents', { waitUntil: 'domcontentloaded' });
@@ -18,9 +18,7 @@ test('agent directory only shows agents with published listings', async ({ page 
   const email = `e2e-nolisting-${tag}@example.com`;
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
       data: { email, password: 'password123', name: `E2E No Listing Agent ${tag}`, role: 'agent' },
     });

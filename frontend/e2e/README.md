@@ -7,11 +7,16 @@ every frontend stage adds specs here (see `AGENT_WORKFLOW.md`).
 
 1. **Seed applied**: `go run ./scripts/seed.go` (provides
    `admin@townsea.com / townandseaAD`, used for agent provisioning).
-2. **Backend running** on `:8080` with login rate limiting disabled:
+2. **Backend running** on `:8080`, ideally with login rate limiting disabled:
    ```bash
    RATE_LIMIT_LOGIN_PER_MIN=0 go run ./cmd/server
    ```
-   The E2E suite has 14+ login calls which exceed the default 10/min limit.
+   Recommended because the suite makes 20+ calls to `/auth/login` (default
+   limit 10/min per IP). Not required any more: `helpers/auth.ts` retries
+   rate-limited logins (20s apart, up to 4 attempts) and specs that provision
+   users use `apiLogin` / `apiLoginOrThrow` / `apiLoginAsAdmin` instead of
+   hand-rolled login calls — so a limited backend passes too, just slower
+   (a 429 burst costs up to a minute per affected test).
 3. **Frontend running** on `:4321` (`npm run dev` or `npm run preview`).
    Servers are deliberately NOT auto-started (matches local workflow;
    keeps CI wiring explicit).
@@ -47,6 +52,10 @@ PLAYWRIGHT_API_URL=http://localhost:8080 npm run e2e    # override backend URL
 - Sessions go through the real `/login` UI (`helpers/auth.ts`).
   Agent provisioning uses the admin API (there is no UI path to an
   agent role) — setup only, never the subject.
+- Never hand-roll a login. Use `loginAs`/`loginAsAdmin`/`loginAsAgent`
+  (UI) and `apiLogin`/`apiLoginOrThrow`/`apiLoginAsAdmin` (API context):
+  all of them retry 429s, so specs stay green against the default
+  per-IP login limit. Raw `ctx.post('/auth/login')` in a spec is a bug.
 - Prefer unique entities per run (`Date.now()` suffixes): lead dedup
   is by email, so reused addresses attach to other runs' leads.
 - Clean up what you create (delete properties — inquiries cascade).
@@ -70,9 +79,11 @@ e2e/
                          # slug-redirect (+ Stage-12C: landing specs)
 ```
 
-Test count: **36 tests on the default chromium project** (Playwright HTML
+Test count: **53 tests on the default chromium project** (Playwright HTML
 report shows exact per-run counts; mobile-chrome adds a second set when
-re-enabled).
+re-enabled). 3 of the 53 self-skip by configuration: the two sitemap specs
+(XML only exists after `astro build`) and the photo-upload spec (no object
+storage configured locally).
 
 ## CI
 

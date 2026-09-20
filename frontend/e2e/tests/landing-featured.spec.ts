@@ -1,5 +1,5 @@
 import { expect, request as pwRequest, test, type APIRequestContext } from '@playwright/test';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, API_BASE } from '../helpers/auth';
+import { API_BASE, apiLoginAsAdmin } from '../helpers/auth';
 
 // Stage-12C: featured-properties section on the landing page.
 // Self-provisioning: the spec features the first published property via the
@@ -26,10 +26,7 @@ async function featuredIds(): Promise<string[]> {
 
 test.beforeAll(async () => {
   adminCtx = await pwRequest.newContext();
-  const login = await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-    data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-  });
-  if (login.status() !== 200) throw new Error(`admin login failed: ${login.status()}`);
+  await apiLoginAsAdmin(adminCtx);
 });
 
 test.afterAll(async () => {

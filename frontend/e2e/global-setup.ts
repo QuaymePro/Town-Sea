@@ -1,5 +1,5 @@
 import { request } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, AGENT_PASSWORD } from './helpers/auth';
+import { API_BASE, ADMIN_EMAIL, AGENT_PASSWORD, apiLoginAsAdmin } from './helpers/auth';
 
 /**
  * Delete leftover E2E entities + ensure a test agent with slug exists.
@@ -8,12 +8,13 @@ import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, AGENT_PASSWORD } from './helpers
 export default async function globalSetup() {
   const ctx = await request.newContext();
   try {
-    // Login as admin (the only account with delete privileges).
-    const loginRes = await ctx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
-    if (loginRes.status() !== 200) {
-      console.warn(`global-setup: admin login failed (${loginRes.status()}); skipping cleanup`);
+    // Login as admin (the only account with delete privileges). Uses the
+    // shared 429-retrying helper: a rate-limited first login used to skip
+    // cleanup entirely, letting e2e-* leftovers pile up between runs.
+    try {
+      await apiLoginAsAdmin(ctx);
+    } catch (err) {
+      console.warn(`global-setup: admin login failed (${err}); skipping cleanup`);
       return;
     }
 

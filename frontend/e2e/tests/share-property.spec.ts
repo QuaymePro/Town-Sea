@@ -1,14 +1,12 @@
 import { test, expect, request as newRequest } from '@playwright/test';
-import { API_BASE } from '../helpers/auth';
+import { API_BASE, apiLoginAsAdmin } from '../helpers/auth';
 
 const stamp = Date.now() % 100000;
 
 test('share buttons render on property detail and copy-link works', async ({ page }) => {
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: 'admin@townsea.com', password: 'townandseaAD' },
-    });
+    await apiLoginAsAdmin(adminCtx);
     const created = await adminCtx.post(`${API_BASE}/api/v1/properties`, {
       data: {
         title: `E2E Share Property ${stamp}`,
@@ -52,9 +50,7 @@ test('share buttons render on property detail and copy-link works', async ({ pag
 test('OG meta tags present in property detail HTML', async ({ page }) => {
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: 'admin@townsea.com', password: 'townandseaAD' },
-    });
+    await apiLoginAsAdmin(adminCtx);
     const created = await adminCtx.post(`${API_BASE}/api/v1/properties`, {
       data: {
         title: `E2E OG Property ${stamp}`,

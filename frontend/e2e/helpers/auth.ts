@@ -1,4 +1,10 @@
-import { expect, request as newRequest, type APIRequestContext, type Page } from '@playwright/test';
+import {
+  expect,
+  request as newRequest,
+  type APIRequestContext,
+  type APIResponse,
+  type Page,
+} from '@playwright/test';
 
 // Auth helpers for Town&Sea E2E.
 //
@@ -70,7 +76,7 @@ export async function loginAsAgent(
   // a suite hammers it (argon2 makes each attempt slow, bursts cluster).
   const adminCtx = await newRequest.newContext();
   try {
-    await apiLoginWithRetry(adminCtx, ADMIN_EMAIL, ADMIN_PASSWORD, 'admin');
+    await apiLoginAsAdmin(adminCtx);
     const created = await adminCtx.post(`${API}/api/v1/admin/users`, {
       data: { email, password: AGENT_PASSWORD, name: `E2E Agent ${tag}`, role: 'agent' },
     });
@@ -82,28 +88,46 @@ export async function loginAsAgent(
   }
   // Leave the shared API context authenticated as the AGENT so specs can
   // do API setup/teardown as the same user driving the browser.
-  await apiLoginWithRetry(request, email, AGENT_PASSWORD, 'agent');
+  await apiLoginOrThrow(request, email, AGENT_PASSWORD, 'agent');
   await loginAs(page, email, AGENT_PASSWORD);
   return { email };
 }
 
-async function apiLoginWithRetry(
+/**
+ * POST /auth/login, retrying 429s (20s apart, 4 attempts). The final response
+ * is RETURNED, so specs that assert on the login itself keep working; a
+ * rate-limited backend is expected here — the suite makes 20+ logins and the
+ * default limit is 10/min per IP, so a first-request 429 is never fatal.
+ */
+export async function apiLogin(
   ctx: APIRequestContext,
   email: string,
   password: string,
-  who: string,
-): Promise<void> {
-  let last = '';
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    const res = await ctx.post(`${API}/api/v1/auth/login`, { data: { email, password } });
-    if (res.status() === 200) return;
-    last = `${res.status()} ${await res.text()}`;
-    if (res.status() !== 429) {
-      throw new Error(`${who} API login failed: ${last}`);
-    }
+): Promise<APIResponse> {
+  let res = await ctx.post(`${API}/api/v1/auth/login`, { data: { email, password } });
+  for (let attempt = 1; attempt < 4 && res.status() === 429; attempt++) {
     await new Promise((r) => setTimeout(r, 20000));
+    res = await ctx.post(`${API}/api/v1/auth/login`, { data: { email, password } });
   }
-  throw new Error(`${who} API login failed after retries: ${last}`);
+  return res;
+}
+
+/** `apiLogin` + hard assert: throws unless 200. `who` only labels the error. */
+export async function apiLoginOrThrow(
+  ctx: APIRequestContext,
+  email: string,
+  password: string,
+  who = email,
+): Promise<void> {
+  const res = await apiLogin(ctx, email, password);
+  if (res.status() !== 200) {
+    throw new Error(`${who} API login failed: ${res.status()} ${await res.text()}`);
+  }
+}
+
+/** Seed admin API session. Use instead of hand-rolled admin logins. */
+export async function apiLoginAsAdmin(ctx: APIRequestContext): Promise<void> {
+  await apiLoginOrThrow(ctx, ADMIN_EMAIL, ADMIN_PASSWORD, 'admin');
 }
 
 /** Log out by clearing the BROWSER session cookie (there is no logout UI yet), then verify. */

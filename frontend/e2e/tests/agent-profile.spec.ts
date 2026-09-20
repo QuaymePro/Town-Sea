@@ -1,5 +1,5 @@
 import { test, expect, request as newRequest } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD, AGENT_PASSWORD } from '../helpers/auth';
+import { AGENT_PASSWORD, API_BASE, apiLoginAsAdmin, apiLoginOrThrow } from '../helpers/auth';
 
 const stamp = Date.now() % 100000;
 
@@ -8,9 +8,7 @@ test('agent profile loads with listings and contact form', async ({ page }) => {
   try {
     // Create test agent via admin API
     const agentAddr = `e2e-profile-${stamp}@example.com`;
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     const created = await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
       data: { email: agentAddr, password: AGENT_PASSWORD, name: `Profile Agent ${stamp}`, role: 'agent' },
     });
@@ -25,9 +23,7 @@ test('agent profile loads with listings and contact form', async ({ page }) => {
     // Log in as the test agent to create a property under their ID
     const agentCtx = await newRequest.newContext();
     try {
-      await agentCtx.post(`${API_BASE}/api/v1/auth/login`, {
-        data: { email: agentAddr, password: AGENT_PASSWORD },
-      });
+      await apiLoginOrThrow(agentCtx, agentAddr, AGENT_PASSWORD, 'profile agent');
       const propCreated = await agentCtx.post(`${API_BASE}/api/v1/properties`, {
         data: {
           title: `E2E Agent Listing ${stamp}`,

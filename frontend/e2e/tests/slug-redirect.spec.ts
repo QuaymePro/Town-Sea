@@ -1,5 +1,5 @@
 import { test, expect, request as newRequest } from '@playwright/test';
-import { API_BASE, ADMIN_EMAIL, ADMIN_PASSWORD } from '../helpers/auth';
+import { API_BASE, AGENT_PASSWORD, apiLoginAsAdmin, apiLoginOrThrow } from '../helpers/auth';
 
 test('slug change creates redirect from old URL', async () => {
   // Create test agent via admin
@@ -7,11 +7,9 @@ test('slug change creates redirect from old URL', async () => {
   const email = `e2e-redirect-${tag}@example.com`;
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
-      data: { email, password: 'password123', name: `E2E Redirect Agent ${tag}`, role: 'agent' },
+      data: { email, password: AGENT_PASSWORD, name: `E2E Redirect Agent ${tag}`, role: 'agent' },
     });
   } finally {
     await adminCtx.dispose();
@@ -20,10 +18,7 @@ test('slug change creates redirect from old URL', async () => {
   // Login as agent in a fresh context
   const agentCtx = await newRequest.newContext();
   try {
-    const loginRes = await agentCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email, password: 'password123' },
-    });
-    expect(loginRes.status()).toBe(200);
+    await apiLoginOrThrow(agentCtx, email, AGENT_PASSWORD, 'redirect agent');
 
     const meRes = await agentCtx.get(`${API_BASE}/api/v1/users/me`);
     const me = await meRes.json();
@@ -59,11 +54,9 @@ test('reserved slugs are rejected', async () => {
   const email = `e2e-reserved-${tag}@example.com`;
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
-      data: { email, password: 'password123', name: `E2E Reserved Agent ${tag}`, role: 'agent' },
+      data: { email, password: AGENT_PASSWORD, name: `E2E Reserved Agent ${tag}`, role: 'agent' },
     });
   } finally {
     await adminCtx.dispose();
@@ -72,10 +65,7 @@ test('reserved slugs are rejected', async () => {
   // Login as agent in a fresh context
   const agentCtx = await newRequest.newContext();
   try {
-    const loginRes = await agentCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email, password: 'password123' },
-    });
-    expect(loginRes.status()).toBe(200);
+    await apiLoginOrThrow(agentCtx, email, AGENT_PASSWORD, 'reserved-slug agent');
 
     // Try to set reserved slug
     const res = await agentCtx.patch(`${API_BASE}/api/v1/users/me`, {
@@ -95,11 +85,9 @@ test('slug validation rejects invalid formats', async () => {
   const email = `e2e-validation-${tag}@example.com`;
   const adminCtx = await newRequest.newContext();
   try {
-    await adminCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
-    });
+    await apiLoginAsAdmin(adminCtx);
     await adminCtx.post(`${API_BASE}/api/v1/admin/users`, {
-      data: { email, password: 'password123', name: `E2E Validation Agent ${tag}`, role: 'agent' },
+      data: { email, password: AGENT_PASSWORD, name: `E2E Validation Agent ${tag}`, role: 'agent' },
     });
   } finally {
     await adminCtx.dispose();
@@ -108,10 +96,7 @@ test('slug validation rejects invalid formats', async () => {
   // Login as agent in a fresh context
   const agentCtx = await newRequest.newContext();
   try {
-    const loginRes = await agentCtx.post(`${API_BASE}/api/v1/auth/login`, {
-      data: { email, password: 'password123' },
-    });
-    expect(loginRes.status()).toBe(200);
+    await apiLoginOrThrow(agentCtx, email, AGENT_PASSWORD, 'validation agent');
 
     // Try a few invalid slugs (avoid rate limits by testing fewer)
     const invalidSlugs = ['ab', 'Admin', 'agent one'];
