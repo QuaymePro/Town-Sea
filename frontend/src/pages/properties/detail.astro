@@ -17,7 +17,9 @@ let errorMsg = '';
 
 if (id) {
   try {
-    const res = await fetch(`${ssrBase}/api/v1/properties/${id}`);
+    // ?og=1: server signs cover_thumbnail_url with the long crawler TTL so the
+    // OG image stays fetchable after indexing (Stage-15).
+    const res = await fetch(`${ssrBase}/api/v1/properties/${id}?og=1`);
     if (res.ok) {
       property = await res.json();
     } else if (res.status === 404) {
