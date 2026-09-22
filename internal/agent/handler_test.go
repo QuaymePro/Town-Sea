@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -113,6 +114,52 @@ func TestGetAgentProfile_NotFound(t *testing.T) {
 	}
 	if rec.Code != 404 {
 		t.Errorf("expected 404, got %d", rec.Code)
+	}
+}
+
+func TestGetAgentProfile_AvatarSignedAndOG(t *testing.T) {
+	q, sqlDB, cleanup := setup(t)
+	defer cleanup()
+
+	agentID := createAgent(t, sqlDB, "Avatar Agent", "avatar-agent")
+	// Stored avatar reference is a bare key (private-bucket upload wrote a key).
+	if _, err := sqlDB.Exec(`UPDATE users SET avatar_url=$1 WHERE id=$2`, "avatars/"+agentID.String()+"/avatar.jpg", agentID); err != nil {
+		t.Fatalf("set avatar: %v", err)
+	}
+
+	h := NewHandlerWithStorage(q, nil, storage.NewFake(""))
+	getProfile := func(target string) map[string]interface{} {
+		e := echo.New()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.SetPath("/api/v1/agents/by-slug/:slug")
+		c.SetParamNames("slug")
+		c.SetParamValues("avatar-agent")
+		if err := h.GetAgentProfile(c); err != nil {
+			t.Fatalf("GetAgentProfile: %v", err)
+		}
+		if rec.Code != 200 {
+			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+		}
+		var resp map[string]interface{}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		return resp
+	}
+
+	// Standard TTL on a plain fetch...
+	resp := getProfile("/")
+	avatar, _ := resp["avatar_url"].(string)
+	if !strings.HasPrefix(avatar, "mock-signed://avatars/") || !strings.HasSuffix(avatar, "?ttl=1h0m0s") {
+		t.Fatalf("avatar not signed with standard TTL: %v", resp["avatar_url"])
+	}
+	// ...and the OG TTL with ?og=1.
+	resp = getProfile("/?og=1")
+	avatar, _ = resp["avatar_url"].(string)
+	if !strings.HasPrefix(avatar, "mock-signed://avatars/") || !strings.HasSuffix(avatar, "?ttl=168h0m0s") {
+		t.Fatalf("avatar not signed with OG TTL: %v", resp["avatar_url"])
 	}
 }
 

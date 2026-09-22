@@ -79,11 +79,29 @@ e2e/
                          # slug-redirect (+ Stage-12C: landing specs)
 ```
 
-Test count: **53 tests on the default chromium project** (Playwright HTML
+Test count: **55 tests on the default chromium project** (Playwright HTML
 report shows exact per-run counts; mobile-chrome adds a second set when
-re-enabled). 3 of the 53 self-skip by configuration: the two sitemap specs
-(XML only exists after `astro build`) and the photo-upload spec (no object
-storage configured locally).
+re-enabled). 5 of the 55 self-skip by configuration: the two sitemap specs
+(XML only exists after `astro build`) and the storage-gated specs (no object
+storage configured locally — photo-upload in `property-edit.spec.ts` plus the
+two `signed-media.spec.ts` presign checks).
+
+## Media / presigned-URL E2E (`signed-media.spec.ts`, Stage-15)
+
+These two tests upload through the real server-mediated flow and need a real
+S3-compatible bucket. They only run when `STORAGE_BUCKET` is exported (same
+convention as the `property-edit` photo test):
+
+```bash
+cd frontend
+STORAGE_BUCKET=<bucket> npx playwright test -c e2e/playwright.config.ts signed-media
+```
+
+The running backend must itself have the bucket configured (its own
+`STORAGE_*` env / `.env`), and `STORAGE_PUBLIC_BASE_URL` must be **empty**
+(private bucket) so the assertions on `X-Amz-Signature=` hold. Both specs
+clean up after themselves (property DELETE cascades media rows; avatars are
+deleted before the provisioned user is removed via the admin API).
 
 ## CI
 

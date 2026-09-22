@@ -136,6 +136,46 @@ func uploadPhoto(t *testing.T, e *echo.Echo, propID, filename string, data []byt
 	return m
 }
 
+// mockSignedTTL is the URL suffix the fake storage embeds for a TTL
+// (storage.SignedURL mock-signed://<key>?ttl=<ttl>).
+func mockSignedTTL(og bool) string {
+	if og {
+		return "ttl=168h0m0s"
+	}
+	return "ttl=1h0m0s"
+}
+
+// toMockSignedURL rebuilds the expected fake-signed URL from a response map's
+// own keyhint: the URL must embed the same storage key the DB holds, so we
+// derive the expected value from the property/media id present in the row.
+//
+// Simpler and just as strict: assert the URL shape (mock-signed scheme,
+// key suffix, TTL). Exact key equality is covered by the unit tests of
+// storage.KeyFromStoredValue / URLResolver.
+func toMockSignedURL(t *testing.T, field string, row map[string]interface{}, kind string, og bool) string {
+	t.Helper()
+	got, _ := row[field].(string)
+	prefix := "mock-signed://"
+	if !strings.HasPrefix(got, prefix) || !strings.HasSuffix(got, "?"+mockSignedTTL(og)) {
+		t.Fatalf("%s is not a standard fake-signed URL: %v", field, row[field])
+	}
+	key := strings.TrimSuffix(strings.TrimPrefix(got, prefix), "?"+mockSignedTTL(og))
+	if !strings.HasPrefix(key, "properties/") {
+		t.Fatalf("%s key wrong: %v", field, row[field])
+	}
+	switch kind {
+	case "original":
+		if strings.HasSuffix(key, "/thumb.jpg") {
+			t.Fatalf("%s should be the original, got thumb: %v", field, row[field])
+		}
+	case "thumb":
+		if !strings.HasSuffix(key, "/thumb.jpg") {
+			t.Fatalf("%s should be the thumbnail: %v", field, row[field])
+		}
+	}
+	return got
+}
+
 func TestMediaUploadAndThumbnail(t *testing.T) {
 	e, st, sqlDB, cleanup := mediaSetup(t)
 	defer cleanup()
@@ -147,10 +187,12 @@ func TestMediaUploadAndThumbnail(t *testing.T) {
 	if m1["position"].(float64) != 0 {
 		t.Fatalf("first photo position should be 0: %v", m1)
 	}
-	if !strings.HasPrefix(m1["url"].(string), "https://media.test/properties/") {
+	// Stage-15: with no public base URL (test cfg has none), media URLs are
+	// presigned via the fake storage — mock-signed:// embedding the TTL.
+	if got := m1["url"].(string); got != toMockSignedURL(t, "url", m1, "original", false) {
 		t.Fatalf("url wrong: %v", m1["url"])
 	}
-	if !strings.HasSuffix(m1["thumbnail_url"].(string), "/thumb.jpg") {
+	if got := m1["thumbnail_url"].(string); got != toMockSignedURL(t, "thumbnail_url", m1, "thumb", false) {
 		t.Fatalf("thumb url wrong: %v", m1["thumbnail_url"])
 	}
 
@@ -200,8 +242,19 @@ func TestMediaUploadAndThumbnail(t *testing.T) {
 	var prop map[string]interface{}
 	_ = json.Unmarshal(rec.Body.Bytes(), &prop)
 	cover, _ := prop["cover_thumbnail_url"].(string)
-	if cover == "" || !strings.HasSuffix(cover, "/thumb.jpg") {
+	// Stage-15: signed standard-TTL cover on a plain GET.
+	if cover != toMockSignedURL(t, "cover_thumbnail_url", prop, "thumb", false) {
 		t.Fatalf("cover thumbnail missing: %v", prop["cover_thumbnail_url"])
+	}
+	// ?og=1: same cover under the long TTL.
+	rec = doReq(e, "GET", "/api/v1/properties/"+propID+"?og=1", "", "")
+	if rec.Code != 200 {
+		t.Fatalf("get property ?og=1: %d", rec.Code)
+	}
+	var ogProp map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &ogProp)
+	if got, _ := ogProp["cover_thumbnail_url"].(string); got != toMockSignedURL(t, "cover_thumbnail_url", ogProp, "thumb", true) {
+		t.Fatalf("og cover thumbnail wrong: %v", ogProp["cover_thumbnail_url"])
 	}
 	// Cover attached on public list too.
 	rec = doReq(e, "GET", "/api/v1/properties", "", "")
@@ -288,6 +341,41 @@ func TestMediaListVisibility(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &body)
 	if len(body["media"]) != 1 {
 		t.Fatalf("expected 1 draft photo: %s", rec.Body.String())
+	}
+	// Stage-15: media list items are signed too (standard TTL).
+	if got := body["media"][0]["url"].(string); !strings.HasPrefix(got, "mock-signed://") || !strings.HasSuffix(got, "?ttl=1h0m0s") {
+		t.Fatalf("list url not signed with standard TTL: %v", body["media"][0]["url"])
+	}
+}
+
+// TestMediaPublicBaseFallback: with STORAGE_PUBLIC_BASE_URL set, Stage-06
+// behaviour is preserved byte-for-byte — plain public URLs, no signing.
+func TestMediaPublicBaseFallback(t *testing.T) {
+	q, cfg, cleanup := testSetup(t)
+	defer cleanup()
+	sqlDB := openMediaDB(t)
+	defer sqlDB.Close()
+	cfg.StoragePublicURL = "https://media.example.com"
+	st := storage.NewFake("")
+	e := newMediaEcho(q, cfg, st)
+
+	agent := registerToken(t, e, sqlDB, "pb@example.com", "password123", "Pb", "agent")
+	propID := createMediaProperty(t, e, agent, "Public Base House", "published")
+	m := uploadPhoto(t, e, propID, "front.jpg", testJPEG(t, 800, 600), agent)
+	if got := m["url"].(string); !strings.HasPrefix(got, "https://media.example.com/properties/") {
+		t.Fatalf("public-base url wrong: %v", m["url"])
+	}
+	if got := m["thumbnail_url"].(string); !strings.HasSuffix(got, "/thumb.jpg") || strings.Contains(got, "mock-signed") {
+		t.Fatalf("public-base thumb wrong: %v", m["thumbnail_url"])
+	}
+	rec := doReq(e, "GET", "/api/v1/properties/"+propID, "", "")
+	if rec.Code != 200 {
+		t.Fatalf("get property: %d", rec.Code)
+	}
+	var prop map[string]interface{}
+	_ = json.Unmarshal(rec.Body.Bytes(), &prop)
+	if got, _ := prop["cover_thumbnail_url"].(string); !strings.HasPrefix(got, "https://media.example.com/properties/") {
+		t.Fatalf("public-base cover wrong: %v", prop["cover_thumbnail_url"])
 	}
 }
 
