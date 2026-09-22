@@ -192,7 +192,7 @@ func (h *Handler) UploadMedia(c echo.Context) error {
 		h.compensate(ctx, origKey, thumbKey)
 		return observe.RespondError(c, http.StatusInternalServerError, "failed to record photo", err)
 	}
-	return c.JSON(http.StatusCreated, toMediaResponse(m, h.storage.URL))
+	return c.JSON(http.StatusCreated, toMediaResponse(m, h.urlFor(ctx, false)))
 }
 
 // compensate best-effort deletes keys after a failed upload step, logging
@@ -275,8 +275,9 @@ func (h *Handler) ListMedia(c echo.Context) error {
 		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]mediaResponse, 0, len(rows))
+	urlFor := h.urlFor(c.Request().Context(), false)
 	for _, m := range rows {
-		out = append(out, toMediaResponse(m, h.storage.URL))
+		out = append(out, toMediaResponse(m, urlFor))
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"media": out})
 }
@@ -333,8 +334,9 @@ func (h *Handler) ReorderMedia(c echo.Context) error {
 		return observe.RespondError(c, http.StatusInternalServerError, "internal error", err)
 	}
 	out := make([]mediaResponse, 0, len(updated))
+	urlFor := h.urlFor(ctx, false)
 	for _, m := range updated {
-		out = append(out, toMediaResponse(m, h.storage.URL))
+		out = append(out, toMediaResponse(m, urlFor))
 	}
 	return c.JSON(http.StatusOK, map[string]interface{}{"media": out})
 }
@@ -380,8 +382,15 @@ func (h *Handler) DeleteMedia(c echo.Context) error {
 
 // attachCovers fills CoverThumbnailURL for a response list in one batch query.
 // Best-effort: on error the list is returned without covers (covers enhance,
-// never gate, the response).
+// never gate, the response). Uses the standard signed-URL TTL — attachCoversWith
+// is the variant that can pass the long ?og=1 TTL.
 func (h *Handler) attachCovers(ctx context.Context, out []propertyResponse) []propertyResponse {
+	return h.attachCoversWith(ctx, out, h.urlFor(ctx, false))
+}
+
+// attachCoversWith is attachCovers with an explicit key→URL function, so the
+// property GET handler can sign covers with the crawler/OG TTL (?og=1).
+func (h *Handler) attachCoversWith(ctx context.Context, out []propertyResponse, urlFor func(key string) string) []propertyResponse {
 	if len(out) == 0 {
 		return out
 	}
@@ -400,7 +409,7 @@ func (h *Handler) attachCovers(ctx context.Context, out []propertyResponse) []pr
 	}
 	byProp := make(map[string]string, len(rows))
 	for _, r := range rows {
-		byProp[r.PropertyID.String()] = h.storage.URL(r.ThumbnailKey)
+		byProp[r.PropertyID.String()] = urlFor(r.ThumbnailKey)
 	}
 	for i := range out {
 		if u, ok := byProp[out[i].ID]; ok {

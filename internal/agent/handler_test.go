@@ -146,7 +146,7 @@ func TestGetAgentListings(t *testing.T) {
 	}
 
 	e := echo.New()
-	h := NewHandlerWithStorage(q, storage.Disabled{})
+	h := NewHandlerWithStorage(q, nil, storage.Disabled{})
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)

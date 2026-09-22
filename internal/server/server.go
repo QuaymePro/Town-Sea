@@ -146,7 +146,7 @@ func NewWithDB(cfg *config.Config, sqlDB *sql.DB) (*Server, error) {
 		admin.DELETE("/properties/:id/feature", adminH.UnfeatureProperty)
 
 		// Stage-12A: public agent profile endpoints (no auth required).
-		agentH := agent.NewHandlerWithStorage(q, newStorageFromConfig(cfg))
+		agentH := agent.NewHandlerWithStorage(q, cfg, newStorageFromConfig(cfg))
 		v1.GET("/agents/by-slug/:slug", agentH.GetAgentProfile)
 		v1.GET("/agents/:id/listings", agentH.GetAgentListings)
 

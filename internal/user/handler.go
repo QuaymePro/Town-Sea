@@ -2,6 +2,7 @@
 package user
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -26,13 +27,21 @@ type Handler struct {
 	q       *db.Queries
 	cfg     *config.Config
 	storage storage.Storage
+	urls    *storage.URLResolver
 }
 
 func NewHandler(q *db.Queries, cfg *config.Config, st storage.Storage) *Handler {
 	if st == nil {
 		st = storage.Disabled{}
 	}
-	return &Handler{q: q, cfg: cfg, storage: st}
+	return &Handler{q: q, cfg: cfg, storage: st, urls: cfg.URLResolver(st)}
+}
+
+// avatarURL maps a stored avatar reference (a key, or a legacy public URL) to
+// a fetchable URL: the public base when configured, otherwise a presigned URL
+// (Stage-15). ?og=1 is not honored here — standard TTL for account pages.
+func (h *Handler) avatarURL(ctx context.Context, stored string) string {
+	return h.urls.ResolveStored(ctx, stored)
 }
 
 // --- Request / Response types ---
@@ -79,7 +88,7 @@ func (h *Handler) GetMe(c echo.Context) error {
 		Slug:        nullToEmpty(user.Slug),
 		Bio:         nullToEmpty(user.Bio),
 		SocialLinks: nullSocialLinks(user.SocialLinks),
-		AvatarURL:   nullToEmpty(user.AvatarUrl),
+		AvatarURL:   h.avatarURL(c.Request().Context(), nullToEmpty(user.AvatarUrl)),
 		CreatedAt:   user.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	})
 }
@@ -189,7 +198,7 @@ func (h *Handler) PatchMe(c echo.Context) error {
 		Slug:        nullToEmpty(updated.Slug),
 		Bio:         nullToEmpty(updated.Bio),
 		SocialLinks: nullSocialLinks(updated.SocialLinks),
-		AvatarURL:   nullToEmpty(updated.AvatarUrl),
+		AvatarURL:   h.avatarURL(c.Request().Context(), nullToEmpty(updated.AvatarUrl)),
 		CreatedAt:   updated.CreatedAt.Format("2006-01-02T15:04:05Z"),
 	})
 }
@@ -248,14 +257,14 @@ func (h *Handler) UploadAvatar(c echo.Context) error {
 
 	// Delete old avatar if exists
 	if user.AvatarUrl.Valid && user.AvatarUrl.String != "" {
-		oldKey := extractStorageKey(user.AvatarUrl.String)
+		oldKey := storage.KeyFromStoredValue(user.AvatarUrl.String)
 		if oldKey != "" {
 			_ = h.storage.Delete(c.Request().Context(), oldKey)
 		}
 	}
 
 	// Upload new avatar
-	url, err := h.storage.Put(c.Request().Context(), key, file, contentType)
+	stored, err := h.storage.Put(c.Request().Context(), key, file, contentType)
 	if err != nil {
 		return observe.RespondError(c, http.StatusInternalServerError, "failed to upload avatar", err)
 	}
@@ -263,12 +272,12 @@ func (h *Handler) UploadAvatar(c echo.Context) error {
 	// Update user record
 	if err := h.q.UpdateUserAvatar(c.Request().Context(), db.UpdateUserAvatarParams{
 		ID:        userID,
-		AvatarUrl: sql.NullString{String: url, Valid: true},
+		AvatarUrl: sql.NullString{String: stored, Valid: true},
 	}); err != nil {
 		return observe.RespondError(c, http.StatusInternalServerError, "failed to update avatar", err)
 	}
 
-	return c.JSON(http.StatusOK, map[string]string{"avatar_url": url})
+	return c.JSON(http.StatusOK, map[string]string{"avatar_url": h.avatarURL(c.Request().Context(), stored)})
 }
 
 // DeleteAvatar DELETE /api/v1/users/me/avatar — authenticated
@@ -288,7 +297,7 @@ func (h *Handler) DeleteAvatar(c echo.Context) error {
 	}
 
 	// Delete from storage
-	oldKey := extractStorageKey(user.AvatarUrl.String)
+	oldKey := storage.KeyFromStoredValue(user.AvatarUrl.String)
 	if oldKey != "" {
 		_ = h.storage.Delete(c.Request().Context(), oldKey)
 	}
@@ -342,13 +351,4 @@ func nullSocialLinks(n pqtype.NullRawMessage) interface{} {
 		return n.RawMessage
 	}
 	return nil
-}
-
-// extractStorageKey attempts to extract the storage key from a public URL.
-func extractStorageKey(url string) string {
-	idx := strings.LastIndex(url, "/avatars/")
-	if idx >= 0 {
-		return url[idx+1:]
-	}
-	return ""
 }

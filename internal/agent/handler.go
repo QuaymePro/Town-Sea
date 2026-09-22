@@ -2,6 +2,7 @@
 package agent
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 
+	"github.com/townandsea/townandsea/internal/config"
 	"github.com/townandsea/townandsea/internal/db"
 	"github.com/townandsea/townandsea/internal/observe"
 	"github.com/townandsea/townandsea/internal/storage"
@@ -20,17 +22,31 @@ import (
 type Handler struct {
 	q       *db.Queries
 	storage storage.Storage
+	urls    *storage.URLResolver
 }
 
 func NewHandler(q *db.Queries) *Handler {
-	return &Handler{q: q, storage: storage.Disabled{}}
+	return NewHandlerWithStorage(q, nil, nil)
 }
 
-func NewHandlerWithStorage(q *db.Queries, st storage.Storage) *Handler {
+// NewHandlerWithStorage injects the storage backend (S3 in production, fake in
+// tests) and the config that decides public vs presigned media URLs. cfg may be
+// nil (unit-test wiring): the resolver then signs with the default TTLs.
+func NewHandlerWithStorage(q *db.Queries, cfg *config.Config, st storage.Storage) *Handler {
 	if st == nil {
 		st = storage.Disabled{}
 	}
-	return &Handler{q: q, storage: st}
+	return &Handler{q: q, storage: st, urls: cfg.URLResolver(st)}
+}
+
+// avatarURL maps a stored avatar reference (a key, or a legacy public URL) to a
+// fetchable URL: the public base when configured, otherwise a presigned URL
+// (Stage-15). og selects the long crawler TTL used for ?og=1.
+func (h *Handler) avatarURL(ctx context.Context, stored string, og bool) string {
+	if og {
+		return h.urls.ResolveStoredOG(ctx, stored)
+	}
+	return h.urls.ResolveStored(ctx, stored)
 }
 
 // --- Response types ---
@@ -76,7 +92,8 @@ type agentDirectoryItem struct {
 }
 
 // GetAgentProfile GET /api/v1/agents/by-slug/:slug — public
-// Now handles slug redirects: if slug is old but valid, returns 301 with current URL.
+// Slug redirects: if slug is old but valid, returns 301 with current URL.
+// ?og=1 signs the avatar with the long crawler TTL (Stage-15).
 func (h *Handler) GetAgentProfile(c echo.Context) error {
 	slug := strings.TrimSpace(c.Param("slug"))
 	if slug == "" {
@@ -127,7 +144,7 @@ func (h *Handler) respondProfile(c echo.Context, agent db.GetAgentBySlugRow) err
 		Slug:         agent.Slug.String,
 		Bio:          nullToEmpty(agent.Bio),
 		SocialLinks:  socialLinks,
-		AvatarURL:    nullToEmpty(agent.AvatarUrl),
+		AvatarURL:    h.avatarURL(c.Request().Context(), nullToEmpty(agent.AvatarUrl), wantsOG(c)),
 		CreatedAt:    agent.CreatedAt.Format("2006-01-02T15:04:05Z"),
 		ListingCount: count,
 	})
@@ -201,7 +218,7 @@ func (h *Handler) GetAgentListings(c echo.Context) error {
 	for i, p := range properties {
 		var coverURL *string
 		if key, ok := covers[p.ID]; ok {
-			u := h.storage.URL(key)
+			u := h.urls.Resolve(c.Request().Context(), key)
 			coverURL = &u
 		}
 		resp[i] = agentListingResponse{
@@ -266,13 +283,14 @@ func (h *Handler) ListAgentsDirectory(c echo.Context) error {
 	}
 
 	resp := make([]agentDirectoryItem, len(agents))
+	ctx := c.Request().Context()
 	for i, a := range agents {
 		resp[i] = agentDirectoryItem{
 			ID:           a.ID.String(),
 			Name:         a.Name,
 			Slug:         nullToEmpty(a.Slug),
 			Bio:          nullToEmpty(a.Bio),
-			AvatarURL:    nullToEmpty(a.AvatarUrl),
+			AvatarURL:    h.avatarURL(ctx, nullToEmpty(a.AvatarUrl), false),
 			ListingCount: a.ListingCount,
 		}
 	}
@@ -283,6 +301,14 @@ func (h *Handler) ListAgentsDirectory(c echo.Context) error {
 		"limit":  limit,
 		"offset": offset,
 	})
+}
+
+// wantsOG reports whether the caller asked for crawler/OpenGraph-length signed
+// media URLs (?og=1). Only the two SSR-fetched endpoints honor it (Stage-15):
+// GET /api/v1/properties/:id and GET /api/v1/agents/by-slug/:slug. Everywhere
+// else the standard (short) TTL applies.
+func wantsOG(c echo.Context) bool {
+	return c.QueryParam("og") == "1"
 }
 
 func nullToEmpty(ns sql.NullString) string {

@@ -26,10 +26,11 @@ type Handler struct {
 	q       *db.Queries
 	cfg     *config.Config
 	storage storage.Storage
+	urls    *storage.URLResolver
 }
 
 func NewHandler(q *db.Queries, cfg *config.Config) *Handler {
-	return &Handler{q: q, cfg: cfg, storage: storage.Disabled{}}
+	return NewHandlerWithStorage(q, cfg, storage.Disabled{})
 }
 
 // NewHandlerWithStorage injects the storage backend (S3 in production, fake
@@ -38,7 +39,19 @@ func NewHandlerWithStorage(q *db.Queries, cfg *config.Config, st storage.Storage
 	if st == nil {
 		st = storage.Disabled{}
 	}
-	return &Handler{q: q, cfg: cfg, storage: st}
+	return &Handler{q: q, cfg: cfg, storage: st, urls: cfg.URLResolver(st)}
+}
+
+// urlFor adapts the Stage-15 URL resolution to the `func(key string) string`
+// shape the media/cover mappers take. og=false → standard TTL; og=true → the
+// long crawler TTL (?og=1).
+func (h *Handler) urlFor(ctx context.Context, og bool) func(key string) string {
+	return func(key string) string {
+		if og {
+			return h.urls.ResolveOG(ctx, key)
+		}
+		return h.urls.Resolve(ctx, key)
+	}
 }
 
 // convertPrice computes display price at read time via exchange_rates.
@@ -78,6 +91,14 @@ func (h *Handler) toRespWithCurrency(ctx context.Context, currency string, p db.
 	return toResponse(p, requested, func(base, target, amount string) (float64, bool) {
 		return h.convertPrice(ctx, base, target, amount)
 	})
+}
+
+// wantsOG reports whether the caller asked for crawler/OpenGraph-length signed
+// media URLs (?og=1). Only the two SSR-fetched endpoints honor it (Stage-15):
+// GET /api/v1/properties/:id and GET /api/v1/agents/by-slug/:slug. Everywhere
+// else the standard (short) TTL applies.
+func wantsOG(c echo.Context) bool {
+	return c.QueryParam("og") == "1"
 }
 
 // isOwnerOrAdmin reports whether the current user may act on a property
@@ -148,6 +169,8 @@ func (h *Handler) Create(c echo.Context) error {
 // Get GET /api/v1/properties/:id — public if published; else owner or admin.
 // Unauthenticated -> 401 (not 404: existence of a draft is not leaked beyond
 // "authentication required"); authenticated non-owner non-admin -> 403.
+// ?og=1 signs the cover thumbnail with the long crawler TTL (Stage-15) so
+// server-rendered OG tags stay valid. Everywhere else the standard TTL applies.
 func (h *Handler) Get(c echo.Context) error {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -170,7 +193,8 @@ func (h *Handler) Get(c echo.Context) error {
 		}
 	}
 	resp := h.toResp(c, p)
-	resp = h.attachCovers(c.Request().Context(), []propertyResponse{resp})[0]
+	ctx := c.Request().Context()
+	resp = h.attachCoversWith(ctx, []propertyResponse{resp}, h.urlFor(ctx, wantsOG(c)))[0]
 	return c.JSON(http.StatusOK, resp)
 }
 
