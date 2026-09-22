@@ -192,15 +192,30 @@ jobs:
           SSR_API_URL: http://127.0.0.1:8080
           SITE_URL: http://localhost:4321
         run: |
-          npm run dev &
+          nohup npm run dev -- --host 127.0.0.1 \
+            > "$RUNNER_TEMP/frontend-dev.log" 2>&1 &
+          FRONTEND_PID=$!
+          echo "$FRONTEND_PID" > "$RUNNER_TEMP/frontend.pid"
+
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:4321 > /dev/null 2>&1; then
-              echo "Frontend is ready"
-              break
+            if ! kill -0 "$FRONTEND_PID" 2>/dev/null; then
+              echo "Frontend exited before becoming ready"
+              cat "$RUNNER_TEMP/frontend-dev.log"
+              exit 1
             fi
+
+            if curl --fail --silent http://127.0.0.1:4321 > /dev/null; then
+              echo "Frontend is ready (pid $FRONTEND_PID)"
+              exit 0
+            fi
+
             echo "Waiting for frontend... ($i/30)"
             sleep 2
           done
+
+          echo "Frontend failed to become ready after 60s"
+          cat "$RUNNER_TEMP/frontend-dev.log"
+          exit 1
 
       - name: Verify backend + frontend + SSR fetch wired
         run: |
